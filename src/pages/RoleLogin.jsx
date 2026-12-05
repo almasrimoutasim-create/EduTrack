@@ -167,7 +167,7 @@ export default function RoleLogin() {
   };
 
   const getPlaceholder = (roleId) => {
-    if (roleId === "student") return isRTL ? "أدخل البريد الإلكتروني أو الرقم الأكاديمي" : "Enter Student ID or Email";
+    if (roleId === "student") return isRTL ? "أدخل اسم المستخدم أو البريد الإلكتروني أو الرقم الأكاديمي" : "Enter username, Student ID, or Email";
     if (roleId === "teacher") return isRTL ? "أدخل البريد الإلكتروني أو الرقم الوظيفي" : "Enter Teacher ID or Email";
     if (roleId === "parent") return isRTL ? "أدخل البريد الإلكتروني المسجل لولي الأمر" : "Enter Parent Email";
     if (roleId === "bus") return isRTL ? "أدخل البريد الإلكتروني لمشرف الحافلة" : "Enter Supervisor Email";
@@ -179,10 +179,9 @@ export default function RoleLogin() {
     e.preventDefault();
     setErrorMsg("");
     setLoading(true);
+    const resolvedRole = selectedRole.id;
 
     try {
-      const resolvedRole = selectedRole.id;
-
       // Security: when selecting admin, verify the account isn't a school-member / gateway account
       if (resolvedRole === "admin") {
         try {
@@ -572,7 +571,9 @@ export default function RoleLogin() {
                   {/* Identifier Field */}
                   <div className="space-y-2">
                     <label htmlFor="field-rolelogin-input-2" className="block text-[11px] font-black uppercase tracking-wider text-stone-500">
-                      {isRTL ? "البريد الإلكتروني / المعرف" : "Email / Identifier"}
+                      {selectedRole.id === "student"
+                        ? (isRTL ? "اسم المستخدم / البريد / الرقم الأكاديمي" : "Username / Email / Student ID")
+                        : (isRTL ? "البريد الإلكتروني / المعرف" : "Email / Identifier")}
                     </label>
                     <input id="field-rolelogin-input-2" name="input_2" aria-label="input 2"
                       type="text"

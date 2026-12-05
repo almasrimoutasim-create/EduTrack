@@ -204,6 +204,7 @@ function requireFeature(featureKey) {
 
 let sql = null;
 let studyMaterialsSchemaReady = Promise.resolve(true);
+let studentUsernameSchemaReady = Promise.resolve(true);
 const FALLBACK_DATABASE_URL = 'postgresql://neondb_owner:npg_2LDEMd9aHCBG@ep-proud-fire-b4b756gw-pooler.c-6.us-east-2.aws.neon.tech/neondb?channel_binding=require&sslmode=require';
 if (process.env.DATABASE_URL || true) {
 const ENV_DATABASE_URL = (process.env.DATABASE_URL || "").trim();
@@ -1239,11 +1240,12 @@ const EFFECTIVE_DATABASE_URL = (ENV_DATABASE_URL && !ENV_DATABASE_URL.includes(B
   sql`ALTER TABLE teachers ADD COLUMN IF NOT EXISTS independent_teacher_id TEXT;`.catch(() => {});
 
   // ── Independent Student Portal: جدول الطلاب المستقلين ──
-  sql`
+  studentUsernameSchemaReady = sql`
     CREATE TABLE IF NOT EXISTS students (
       id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
       full_name TEXT NOT NULL,
       user_email TEXT,
+      username TEXT,
       student_id TEXT,
       phone TEXT,
       grade TEXT,
@@ -1257,8 +1259,14 @@ const EFFECTIVE_DATABASE_URL = (ENV_DATABASE_URL && !ENV_DATABASE_URL.includes(B
       school_id UUID,
       created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
     )
-  `.then(() => console.log('[neon] students table verified'))
-    .catch(err => console.error('[neon] students:', err.message));
+  `.then(async () => {
+    await sql`ALTER TABLE students ADD COLUMN IF NOT EXISTS username TEXT`;
+    console.log('[neon] students table verified');
+    return true;
+  }).catch(err => {
+    console.error('[neon] students table:', err.message);
+    return false;
+  });
 
   // Migration: store plain portal password for founder credentials display (login still uses bcrypt hash in portal_password)
   sql`ALTER TABLE students ADD COLUMN IF NOT EXISTS portal_password_plain TEXT;`.catch(() => {});
@@ -2878,8 +2886,14 @@ export function createApiHandler() {
           res.statusCode = 400;
           return res.end(JSON.stringify({ error: 'username, password and role (teacher|student) are required' }));
         }
+        if (role === 'student' && !(await studentUsernameSchemaReady)) {
+          res.statusCode = 503;
+          return res.end(JSON.stringify({ error: 'Student login is temporarily unavailable' }));
+        }
         const table = role === 'teacher' ? 'teachers' : 'students';
-        const idMatch = role === 'teacher' ? '(email = $1 OR employee_id = $1 OR username = $1)' : '(user_email = $1 OR student_id = $1)';
+        const idMatch = role === 'teacher'
+          ? '(email = $1 OR employee_id = $1 OR username = $1)'
+          : '(user_email = $1 OR student_id = $1 OR username = $1)';
         const rows = await dbQuery(`SELECT * FROM ${table} WHERE ${idMatch} AND status = 'active'`, [identifier]);
         if (rows.length === 0) {
           res.statusCode = 401;
@@ -3076,6 +3090,10 @@ const user = {
 
         // 3. Student login
         if (role === 'student') {
+           if (!(await studentUsernameSchemaReady)) {
+             res.statusCode = 503;
+             return res.end(JSON.stringify({ error: 'Student login is temporarily unavailable' }));
+           }
            let rows;
            if (schoolId) {
              rows = await dbQuery(
@@ -5264,6 +5282,11 @@ const rows = await dbQuery(
           res.statusCode = 503;
           res.setHeader('Content-Type', 'application/json');
           return res.end(JSON.stringify({ error: 'Study materials database is unavailable' }));
+        }
+        if (table === 'students' && !(await studentUsernameSchemaReady)) {
+          res.statusCode = 503;
+          res.setHeader('Content-Type', 'application/json');
+          return res.end(JSON.stringify({ error: 'Student database is unavailable' }));
         }
 
         // Multi-tenant helpers
