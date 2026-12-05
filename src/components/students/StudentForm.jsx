@@ -74,7 +74,7 @@ export default function StudentForm({ student, onClose }) {
   };
 
   const buildNewStudentForm = () => ({
-    full_name: "", student_id: resolveNextStudentId(), user_email: "", portal_password: "", parent_password: "", grade: "1", section: "A",
+    full_name: "", student_id: resolveNextStudentId(), username: "", user_email: "", portal_password: "", parent_password: "", grade: "1", section: "A",
     date_of_birth: "", parent_name: "", parent_phone: "", parent_email: "",
     father_occupation: "", father_workplace: "",
     mother_name: "", mother_occupation: "", mother_workplace: "", mother_phone: "",
@@ -294,6 +294,10 @@ export default function StudentForm({ student, onClose }) {
     setErrorMsg("");
     try {
       const payload = { ...form };
+      if (typeof payload.username === "string") {
+        payload.username = payload.username.trim();
+        if (!payload.username) delete payload.username;
+      }
       if (!payload.portal_password) {
         delete payload.portal_password;
       }
@@ -396,6 +400,7 @@ gradeItem: (g) => {
     saving: isRTL ? "جاري الحفظ والتحقق..." : "Saving & Verifying...",
     save: isRTL ? "حفظ البيانات" : "Save Student",
     update: isRTL ? "تحديث البيانات" : "Update Student",
+    studentUsername: isRTL ? "اسم مستخدم بوابة الطالب" : "Student Portal Username",
     studentEmail: isRTL ? "البريد الإلكتروني للطالب" : "Student Email",
     studentPassword: isRTL ? "كلمة مرور بوابة الطالب" : "Student Portal Password",
     parentPassword: isRTL ? "كلمة مرور بوابة ولي الأمر" : "Parent Portal Password",
@@ -838,6 +843,18 @@ gradeItem: (g) => {
               <div className="space-y-3 p-4 rounded-xl bg-stone-50/50 border border-stone-100">
                 <span className="text-xs font-bold text-stone-700 block pb-1 border-b border-stone-100">{isRTL ? "بوابة الطالب الإلكترونية" : "Student Portal"}</span>
                 <div className="space-y-2">
+                  <div className="space-y-1">
+                    <Label className="text-stone-600 font-semibold text-[11px]">{t.studentUsername}</Label>
+                    <Input
+                      type="text"
+                      name="new-student-username"
+                      autoComplete="username"
+                      value={form.username || ""}
+                      onChange={e => update("username", e.target.value)}
+                      className="rounded-lg border-stone-200 h-9 text-xs focus-visible:ring-primary/20"
+                      placeholder={isRTL ? "اختياري — يمكن الدخول بالرقم المدرسي أو البريد أيضاً" : "Optional — student ID or email also works"}
+                    />
+                  </div>
                   <div className="space-y-1">
                     <Label className="text-stone-600 font-semibold text-[11px]">{t.studentEmail}</Label>
                     <div className="relative">
