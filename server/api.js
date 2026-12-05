@@ -203,6 +203,7 @@ function requireFeature(featureKey) {
 }
 
 let sql = null;
+let studyMaterialsSchemaReady = Promise.resolve(true);
 const FALLBACK_DATABASE_URL = 'postgresql://neondb_owner:npg_2LDEMd9aHCBG@ep-proud-fire-b4b756gw-pooler.c-6.us-east-2.aws.neon.tech/neondb?channel_binding=require&sslmode=require';
 if (process.env.DATABASE_URL || true) {
 const ENV_DATABASE_URL = (process.env.DATABASE_URL || "").trim();
@@ -955,22 +956,49 @@ const EFFECTIVE_DATABASE_URL = (ENV_DATABASE_URL && !ENV_DATABASE_URL.includes(B
   });
 
 
-  // Alter study_materials table to add subject_name, subject_id, teacher_name, content, external_url, is_published, author, thumbnail_url
-  sql`
-    ALTER TABLE study_materials
-    ADD COLUMN IF NOT EXISTS subject_name TEXT,
-    ADD COLUMN IF NOT EXISTS subject_id UUID,
-    ADD COLUMN IF NOT EXISTS teacher_name TEXT,
-    ADD COLUMN IF NOT EXISTS content TEXT,
-    ADD COLUMN IF NOT EXISTS external_url TEXT,
-    ADD COLUMN IF NOT EXISTS is_published BOOLEAN DEFAULT TRUE,
-    ADD COLUMN IF NOT EXISTS author TEXT,
-    ADD COLUMN IF NOT EXISTS thumbnail_url TEXT,
-    ADD COLUMN IF NOT EXISTS cover_image_url TEXT;
-  `.then(() => {
-    console.log('[neon] study_materials table altered successfully');
+  // Create the shared curriculum-books and study-materials table when missing.
+  studyMaterialsSchemaReady = sql`
+    CREATE TABLE IF NOT EXISTS study_materials (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      title TEXT NOT NULL,
+      subject_name TEXT,
+      subject_id UUID,
+      grade TEXT,
+      type TEXT DEFAULT 'document',
+      content TEXT,
+      file_url TEXT,
+      external_url TEXT,
+      description TEXT,
+      teacher_name TEXT,
+      author TEXT,
+      is_published BOOLEAN DEFAULT TRUE,
+      thumbnail_url TEXT,
+      cover_image_url TEXT,
+      school_id UUID,
+      created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+    )
+  `.then(async () => {
+    await sql`
+      ALTER TABLE study_materials
+      ADD COLUMN IF NOT EXISTS subject_name TEXT,
+      ADD COLUMN IF NOT EXISTS subject_id UUID,
+      ADD COLUMN IF NOT EXISTS teacher_name TEXT,
+      ADD COLUMN IF NOT EXISTS content TEXT,
+      ADD COLUMN IF NOT EXISTS external_url TEXT,
+      ADD COLUMN IF NOT EXISTS is_published BOOLEAN DEFAULT TRUE,
+      ADD COLUMN IF NOT EXISTS author TEXT,
+      ADD COLUMN IF NOT EXISTS thumbnail_url TEXT,
+      ADD COLUMN IF NOT EXISTS cover_image_url TEXT,
+      ADD COLUMN IF NOT EXISTS school_id UUID;
+    `;
+    await sql`CREATE INDEX IF NOT EXISTS idx_study_materials_school_id ON study_materials(school_id)`;
+    await sql`CREATE INDEX IF NOT EXISTS idx_study_materials_school_created ON study_materials(school_id, created_at DESC)`;
+    console.log('[neon] study_materials table verified/created');
+    return true;
   }).catch(err => {
-    console.error('[neon] failed to alter study_materials table:', err.message);
+    console.error('[neon] failed to verify/create study_materials table:', err.message);
+    return false;
   });
 
   // Alter staff_members table to add salary column
@@ -1302,7 +1330,7 @@ const EFFECTIVE_DATABASE_URL = (ENV_DATABASE_URL && !ENV_DATABASE_URL.includes(B
   // ── Multi-tenant: إضافة school_id لكل جدول مستأجر + فهرسة + RLS سيتم لاحقاً ──
   const TENANT_TABLES = [
     'students','teachers','attendance','subjects','library_books','financial_records',
-    'activity_posts','activity_comments','activity_chats','audit_logs','bus_drivers','bus_driver_reports','card_top_ups','class_schedules','donations','friend_requests','store_items','purchases','study_rooms','study_groups','study_group_posts','study_materials','student_awards','student_grades','student_reports','supervisors','staff_members','teacher_ratings','teacher_tasks','portal_access_configs','portal_groups','portal_group_messages','portal_notifications','private_messages','room_messages','room_videos','book_reviews','message_read_receipts','typing_indicators','fines','parent_link_requests','virtual_sessions','session_participants','official_announcements','counseling_cases','case_assessments','intervention_plans','follow_ups','case_visibility_logs','fee_structures','student_fees','fee_payments','activity_fees','student_activity_fees','student_wallet','wallet_transactions','hall_rentals','other_revenue','expenses','salary_records','purchase_orders','visitors','system_settings','system_admins',
+    'activity_posts','activity_comments','activity_chats','audit_logs','bus_drivers','bus_driver_reports','card_top_ups','class_schedules','donations','friend_requests','store_items','purchases','study_rooms','study_groups','study_group_posts','student_awards','student_grades','student_reports','supervisors','staff_members','teacher_ratings','teacher_tasks','portal_access_configs','portal_groups','portal_group_messages','portal_notifications','private_messages','room_messages','room_videos','book_reviews','message_read_receipts','typing_indicators','fines','parent_link_requests','virtual_sessions','session_participants','official_announcements','counseling_cases','case_assessments','intervention_plans','follow_ups','case_visibility_logs','fee_structures','student_fees','fee_payments','activity_fees','student_activity_fees','student_wallet','wallet_transactions','hall_rentals','other_revenue','expenses','salary_records','purchase_orders','visitors','system_settings','system_admins',
     'teacher_own_students','teacher_assignments','teacher_exams','teacher_submissions','teacher_live_classes','class_participants','teacher_youtube_videos','teacher_subscriptions','curriculum_books'
   ];
   TENANT_TABLES.forEach(tbl => {
@@ -5230,6 +5258,12 @@ const rows = await dbQuery(
         if (!table || !ALLOWED_TABLES.has(table)) {
           res.statusCode = 400;
           return res.end(JSON.stringify({ error: `Unknown entity: ${entityName}` }));
+        }
+
+        if (table === 'study_materials' && !(await studyMaterialsSchemaReady)) {
+          res.statusCode = 503;
+          res.setHeader('Content-Type', 'application/json');
+          return res.end(JSON.stringify({ error: 'Study materials database is unavailable' }));
         }
 
         // Multi-tenant helpers
