@@ -95,7 +95,10 @@ export default function StudyMaterialFormDialog({
   const update = (key, val) => setForm(f => ({ ...f, [key]: val }));
 
   const isTextbook = form.type === "textbook";
-  const isValid = Boolean(form.title && (isTextbook || form.subject_name) && form.grade);
+  const hasTitle = Boolean(form.title.trim());
+  const hasGrade = Boolean(form.grade);
+  const hasSubject = isTextbook || Boolean(form.subject_name);
+  const isValid = hasTitle && hasGrade && hasSubject;
 
   // Upload book cover image (JPG, PNG, WEBP)
   const handleCoverUpload = async (e) => {
@@ -239,7 +242,16 @@ export default function StudyMaterialFormDialog({
   };
 
   const handleSave = async () => {
-    if (!isValid || saving || uploadingFile || uploadingCover) return;
+    if (saving || uploadingFile || uploadingCover) return;
+    if (!isValid) {
+      const missingFields = [];
+      if (!hasTitle) missingFields.push("عنوان الكتاب");
+      if (!hasGrade) missingFields.push("الصف الدراسي");
+      if (!hasSubject) missingFields.push("المادة الدراسية");
+      toast.error(`يرجى استكمال الحقول المطلوبة: ${missingFields.join("، ")}`);
+      return;
+    }
+
     setSaving(true);
     try {
       const formattedFileUrl = formatDrivePreviewUrl(form.file_url);
@@ -606,7 +618,7 @@ export default function StudyMaterialFormDialog({
           <button
             type="button"
             onClick={handleSave}
-            disabled={saving || uploadingFile || uploadingCover || !isValid}
+            disabled={saving || uploadingFile || uploadingCover}
             className="w-full h-12 rounded-2xl bg-teal-600 hover:bg-teal-700 text-white font-black text-sm flex items-center justify-center gap-2 shadow-lg shadow-teal-600/25 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed mt-2"
           >
             {saving ? (
