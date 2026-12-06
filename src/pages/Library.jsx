@@ -1,6 +1,6 @@
 import { resolveFileUrl } from "@/lib/materialFile";
 import React, { useState, useEffect } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { entities } from "@/api/dbClient";
 import { useSearchParams } from "react-router-dom";
 import { 
@@ -33,6 +33,7 @@ const btnPrimary = "inline-flex items-center justify-center gap-2 whitespace-now
 export default function Library() {
   const { language } = useLanguage();
   const isRTL = language === "ar";
+  const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
   const [searchTerm, setSearchTerm] = useState("");
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -77,6 +78,8 @@ export default function Library() {
   const handleDelete = async (book) => {
     try {
       await entities.LibraryBook.delete(book.id);
+      queryClient.invalidateQueries({ queryKey: ["library-books"] });
+      queryClient.invalidateQueries({ queryKey: ["student-library-books"] });
       toast.success(isRTL ? "تم حذف الكتاب" : "Book deleted");
     } catch (err) {
       toast.error(isRTL ? "فشل الحذف" : "Failed to delete");
