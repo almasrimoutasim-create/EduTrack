@@ -1966,6 +1966,86 @@ async function dbQuery(queryStr, params = []) {
   return sql.query(queryStr, params);
 }
 
+let studentRecordedVideoSchemaReady;
+async function ensureStudentRecordedVideoSchema() {
+  if (!studentRecordedVideoSchemaReady) {
+    studentRecordedVideoSchemaReady = (async () => {
+      if (!sql) throw new Error('Database is unavailable');
+
+      await sql.query(`
+        CREATE TABLE IF NOT EXISTS teacher_youtube_videos (
+          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          teacher_id UUID,
+          school_id UUID,
+          title TEXT NOT NULL,
+          description TEXT,
+          youtube_url TEXT NOT NULL,
+          thumbnail_url TEXT,
+          subject TEXT,
+          grade TEXT,
+          is_hidden BOOLEAN DEFAULT FALSE,
+          order_index INTEGER DEFAULT 0,
+          target_type TEXT DEFAULT 'all',
+          target_student_id UUID,
+          target_student_name TEXT,
+          target_classes JSONB DEFAULT '[]',
+          video_duration TEXT,
+          created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+        )
+      `);
+      await sql.query(`
+        ALTER TABLE teacher_youtube_videos
+        ADD COLUMN IF NOT EXISTS teacher_id UUID,
+        ADD COLUMN IF NOT EXISTS school_id UUID,
+        ADD COLUMN IF NOT EXISTS is_hidden BOOLEAN DEFAULT FALSE,
+        ADD COLUMN IF NOT EXISTS order_index INTEGER DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS target_type TEXT DEFAULT 'all',
+        ADD COLUMN IF NOT EXISTS target_student_id UUID,
+        ADD COLUMN IF NOT EXISTS target_student_name TEXT,
+        ADD COLUMN IF NOT EXISTS target_classes JSONB DEFAULT '[]',
+        ADD COLUMN IF NOT EXISTS video_duration TEXT
+      `);
+      await sql.query('ALTER TABLE teacher_youtube_videos ALTER COLUMN teacher_id DROP NOT NULL');
+      await sql.query(`
+        CREATE TABLE IF NOT EXISTS teacher_subscriptions (
+          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          teacher_id UUID NOT NULL,
+          student_id UUID NOT NULL,
+          status TEXT DEFAULT 'pending',
+          school_id UUID,
+          created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+        )
+      `);
+      await sql.query(`
+        ALTER TABLE teacher_subscriptions
+        ADD COLUMN IF NOT EXISTS teacher_id UUID,
+        ADD COLUMN IF NOT EXISTS student_id UUID,
+        ADD COLUMN IF NOT EXISTS status TEXT DEFAULT 'pending'
+      `);
+      await sql.query(`
+        CREATE TABLE IF NOT EXISTS student_teacher_bonds (
+          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          student_id UUID NOT NULL,
+          teacher_id UUID NOT NULL,
+          status TEXT NOT NULL DEFAULT 'pending',
+          school_id UUID,
+          created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+        )
+      `);
+      await sql.query(`
+        ALTER TABLE student_teacher_bonds
+        ADD COLUMN IF NOT EXISTS teacher_id UUID,
+        ADD COLUMN IF NOT EXISTS student_id UUID,
+        ADD COLUMN IF NOT EXISTS status TEXT DEFAULT 'pending'
+      `);
+    })().catch(error => {
+      studentRecordedVideoSchemaReady = null;
+      throw error;
+    });
+  }
+  await studentRecordedVideoSchemaReady;
+}
+
 const DEFAULT_ACADEMIC_YEAR_ID = '2025-2026';
 
 async function getActiveAcademicYearId(schoolId) {
@@ -4203,6 +4283,8 @@ const rows = await dbQuery(
         }
         const actualStudentId = user.id;
 
+        await ensureStudentRecordedVideoSchema();
+
         const studentRows = await dbQuery(
           `SELECT id, grade, section, school_id FROM students WHERE id = $1 LIMIT 1`,
           [actualStudentId]
@@ -4251,12 +4333,14 @@ const rows = await dbQuery(
 
         // Approved teachers (subscriptions/bonds) — used both as an access grant
         // and as the default library scope when no school context exists.
-        const approvedTeachers = await dbQuery(
-          `SELECT teacher_id FROM teacher_subscriptions WHERE student_id = $1 AND status = 'approved'
-           UNION
-           SELECT teacher_id FROM student_teacher_bonds WHERE student_id = $1 AND status = 'approved'`,
-          [actualStudentId]
-        );
+        const approvedTeachers = studentSchoolId
+          ? []
+          : await dbQuery(
+            `SELECT teacher_id FROM teacher_subscriptions WHERE student_id = $1 AND status = 'approved'
+             UNION
+             SELECT teacher_id FROM student_teacher_bonds WHERE student_id = $1 AND status = 'approved'`,
+            [actualStudentId]
+          );
         const approvedIds = (Array.isArray(approvedTeachers) ? approvedTeachers : [])
           .map(r => r.teacher_id)
           .filter(id => id && UUID_RE.test(String(id)));

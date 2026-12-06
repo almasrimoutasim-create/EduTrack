@@ -123,9 +123,9 @@ export default function StudentPortal() {
     queryFn: () => entities.Attendance.filter({ student_id: studentId }, "-date")
   });
 
-  const { data: allStudyMaterials = [] } = useQuery({
+  const { data: allStudyMaterials = [], isLoading: isStudyMaterialsLoading, error: studyMaterialsError } = useQuery({
     queryKey: ["student-all-study-materials"],
-    queryFn: () => entities.StudyMaterial.list("-created_date", 200)
+    queryFn: () => entities.StudyMaterial.list("-created_date", 500)
   });
 
   const { data: materials = [] } = useQuery({
@@ -151,7 +151,7 @@ export default function StudentPortal() {
     enabled: !!student?.student_id
   });
 
-  const { data: allLibraryBooks = [], isLoading: isLibraryBooksLoading } = useQuery({
+  const { data: allLibraryBooks = [], isLoading: isLibraryBooksLoading, error: libraryBooksError } = useQuery({
     queryKey: ["student-library-books"],
     queryFn: () => entities.LibraryBook.list("-created_at", 500)
   });
@@ -180,6 +180,24 @@ export default function StudentPortal() {
   const studentGradeLibraryBooks = student?.grade
     ? allLibraryBooks.filter(book => normalizeGradeVal(book.grade) === normalizeGradeVal(student.grade))
     : [];
+  const studentGradeTextbooks = student?.grade
+    ? allStudyMaterials
+      .filter(material =>
+        material.type === "textbook" &&
+        material.is_published !== false &&
+        normalizeGradeVal(material.grade) === normalizeGradeVal(student.grade)
+      )
+      .map(material => ({
+        ...material,
+        bookKey: `study-material-${material.id}`,
+        file_url: material.file_url || material.external_url,
+        thumbnail_url: material.cover_image_url || material.thumbnail_url
+      }))
+    : [];
+  const studentGradeBooks = [
+    ...studentGradeLibraryBooks.map(book => ({ ...book, bookKey: `library-${book.id}` })),
+    ...studentGradeTextbooks
+  ];
 
   const matchesStudentGrade = (sessionGrade, studentGrade, targetStudents, studentId) => {
     if (targetStudents && studentId && targetStudents.includes(studentId)) return true;
@@ -1032,7 +1050,7 @@ export default function StudentPortal() {
                       m.type === 'textbook' &&
                       m.is_published !== false &&
                       student?.grade &&
-                      String(m.grade) === String(student.grade)
+                      normalizeGradeVal(m.grade) === normalizeGradeVal(student.grade)
                     );
 
                     if (gradeTextbooks.length === 0) return null;
@@ -1473,22 +1491,26 @@ export default function StudentPortal() {
                   <h2 className="text-xl font-serif font-black text-stone-900">
                     {isRTL ? `كتب الصف ${student?.grade || ""}` : `Books for Grade ${student?.grade || ""}`}
                   </h2>
-                  {!isLibraryBooksLoading && (
+                  {!isLibraryBooksLoading && !isStudyMaterialsLoading && !libraryBooksError && !studyMaterialsError && (
                     <Badge className="bg-teal-50 text-teal-700 border-none font-bold">
-                      {studentGradeLibraryBooks.length} {isRTL ? "كتاب" : "books"}
+                      {studentGradeBooks.length} {isRTL ? "كتاب" : "books"}
                     </Badge>
                   )}
                 </div>
-                {isLibraryBooksLoading ? (
+                {isLibraryBooksLoading || isStudyMaterialsLoading ? (
                   <p className="text-sm text-stone-500">{isRTL ? "جاري تحميل الكتب..." : "Loading books..."}</p>
-                ) : studentGradeLibraryBooks.length === 0 ? (
+                ) : libraryBooksError || studyMaterialsError ? (
+                  <Card className="p-8 text-center border border-rose-200 bg-rose-50 text-rose-700 rounded-2xl">
+                    {isRTL ? "تعذر تحميل الكتب. أعد تحميل الصفحة وحاول مرة أخرى." : "Books could not be loaded. Refresh the page and try again."}
+                  </Card>
+                ) : studentGradeBooks.length === 0 ? (
                   <Card className="p-8 text-center border-dashed border-2 border-stone-200 bg-stone-50/50 text-stone-500 rounded-2xl">
                     {isRTL ? "لا توجد كتب مضافة لصفك الدراسي بعد." : "No books have been added for your grade yet."}
                   </Card>
                 ) : (
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                    {studentGradeLibraryBooks.map(book => (
-                      <Card key={book.id} className="overflow-hidden rounded-2xl flex flex-col">
+                    {studentGradeBooks.map(book => (
+                      <Card key={book.bookKey} className="overflow-hidden rounded-2xl flex flex-col">
                         {book.thumbnail_url && (
                           <img
                             src={resolveFileUrl(book.thumbnail_url)}
@@ -1508,7 +1530,7 @@ export default function StudentPortal() {
                           )}
                           {book.file_url ? (
                             <a
-                              href={resolveFileUrl(book.file_url)}
+                              href={formatDrivePreviewUrl(book.file_url) || resolveFileUrl(book.file_url)}
                               target="_blank"
                               rel="noopener noreferrer"
                               className="mt-auto h-10 px-4 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold flex items-center justify-center gap-2"
