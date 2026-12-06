@@ -151,9 +151,9 @@ export default function StudentPortal() {
     enabled: !!student?.student_id
   });
 
-  const { data: allLibraryBooks = [] } = useQuery({
+  const { data: allLibraryBooks = [], isLoading: isLibraryBooksLoading } = useQuery({
     queryKey: ["student-library-books"],
-    queryFn: () => entities.LibraryBook.list("-created_at", 100)
+    queryFn: () => entities.LibraryBook.list("-created_at", 500)
   });
 
   const { data: classStudents = [] } = useQuery({
@@ -176,6 +176,10 @@ export default function StudentPortal() {
     if (str.includes("سادس")) return "6";
     return str;
   };
+
+  const studentGradeLibraryBooks = student?.grade
+    ? allLibraryBooks.filter(book => normalizeGradeVal(book.grade) === normalizeGradeVal(student.grade))
+    : [];
 
   const matchesStudentGrade = (sessionGrade, studentGrade, targetStudents, studentId) => {
     if (targetStudents && studentId && targetStudents.includes(studentId)) return true;
@@ -618,7 +622,7 @@ export default function StudentPortal() {
                     isStudyMaterial: true
                   }));
 
-                const libraryBooksForSubject = allLibraryBooks.filter(b =>
+                const libraryBooksForSubject = studentGradeLibraryBooks.filter(b =>
                   b.subject_id === selectedSubject.id ||
                   b.subject_name?.toLowerCase() === selectedSubject.name?.toLowerCase()
                 );
@@ -1458,12 +1462,71 @@ export default function StudentPortal() {
             <div className="space-y-6">
               <PageHeader
                 title={isRTL ? "المكتبة الرقمية" : "Digital Library"}
-                subtitle={isRTL ? "حصص مسجلة من معلميك متاحة داخل بوابة الطالب" : "Lessons recorded by your teachers, available inside the student portal"}
+                subtitle={isRTL ? "الكتب والحصص المسجلة المتاحة لصفك الدراسي" : "Books and recorded lessons available for your grade"}
               >
                 <button onClick={() => window.location.href = "/student-portal"} className={`${btnOutline} h-11 px-5 rounded-xl`}>
                   {isRTL ? "العودة للوحة التحكم" : "Back to Dashboard"}
                 </button>
               </PageHeader>
+              <section className="space-y-4">
+                <div className="flex items-center justify-between gap-3">
+                  <h2 className="text-xl font-serif font-black text-stone-900">
+                    {isRTL ? `كتب الصف ${student?.grade || ""}` : `Books for Grade ${student?.grade || ""}`}
+                  </h2>
+                  {!isLibraryBooksLoading && (
+                    <Badge className="bg-teal-50 text-teal-700 border-none font-bold">
+                      {studentGradeLibraryBooks.length} {isRTL ? "كتاب" : "books"}
+                    </Badge>
+                  )}
+                </div>
+                {isLibraryBooksLoading ? (
+                  <p className="text-sm text-stone-500">{isRTL ? "جاري تحميل الكتب..." : "Loading books..."}</p>
+                ) : studentGradeLibraryBooks.length === 0 ? (
+                  <Card className="p-8 text-center border-dashed border-2 border-stone-200 bg-stone-50/50 text-stone-500 rounded-2xl">
+                    {isRTL ? "لا توجد كتب مضافة لصفك الدراسي بعد." : "No books have been added for your grade yet."}
+                  </Card>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {studentGradeLibraryBooks.map(book => (
+                      <Card key={book.id} className="overflow-hidden rounded-2xl flex flex-col">
+                        {book.thumbnail_url && (
+                          <img
+                            src={resolveFileUrl(book.thumbnail_url)}
+                            alt={book.title}
+                            className="w-full h-40 object-cover bg-stone-100"
+                          />
+                        )}
+                        <div className="p-5 flex-1 flex flex-col gap-3">
+                          <div>
+                            <h3 className="font-bold text-stone-900">{book.title}</h3>
+                            {book.subject_name && (
+                              <p className="text-xs text-stone-500 mt-1">{book.subject_name}</p>
+                            )}
+                          </div>
+                          {book.description && (
+                            <p className="text-sm text-stone-600 line-clamp-3">{book.description}</p>
+                          )}
+                          {book.file_url ? (
+                            <a
+                              href={resolveFileUrl(book.file_url)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="mt-auto h-10 px-4 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold flex items-center justify-center gap-2"
+                            >
+                              <BookOpen size={15} />
+                              {isRTL ? "قراءة الكتاب" : "Read Book"}
+                            </a>
+                          ) : (
+                            <p className="mt-auto text-xs text-stone-400">
+                              {isRTL ? "ملف الكتاب غير متاح" : "Book file unavailable"}
+                            </p>
+                          )}
+                        </div>
+                      </Card>
+                    ))}
+                  </div>
+                )}
+              </section>
               <StudentRecordedVideos isRTL={isRTL} />
             </div>
           ) : view === "virtual-classes" ? (

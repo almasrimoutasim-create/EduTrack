@@ -190,6 +190,7 @@ export default function LibraryBookFormDialog({ open, onClose, book }) {
         });
       }
       qc.invalidateQueries({ queryKey: ["library-books"] });
+      qc.invalidateQueries({ queryKey: ["student-library-books"] });
       onClose();
     } catch (err) {
       console.error("Failed to save book:", err);
