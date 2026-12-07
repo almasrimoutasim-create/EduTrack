@@ -4373,7 +4373,7 @@ const rows = await dbQuery(
         }
         if (scopeParts.length > 0) conditions.push(`(${scopeParts.join(' OR ')})`);
 
-        // Targeting: 'all' | 'classes' (jsonb array overlap) | 'student'.
+        // Targeting: 'all' | 'classes' (JSONB array membership) | 'student'.
         // Legacy rows carry only target_student_id, so a set target wins over
         // the (possibly NULL) target_type column.
         conditions.push(`(
@@ -4388,7 +4388,16 @@ const rows = await dbQuery(
           OR (
             CASE WHEN v.target_student_id IS NOT NULL THEN 'student'
                  ELSE COALESCE(v.target_type, 'all')
-            END = 'classes' AND v.target_classes && $2::jsonb
+            END = 'classes' AND EXISTS (
+              SELECT 1
+              FROM jsonb_array_elements_text(
+                CASE
+                  WHEN jsonb_typeof(v.target_classes) = 'array' THEN v.target_classes
+                  ELSE '[]'::jsonb
+                END
+              ) AS target_key(class_key)
+              WHERE $2::jsonb ? target_key.class_key
+            )
           )
         )`);
 
