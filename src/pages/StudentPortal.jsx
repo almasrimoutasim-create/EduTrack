@@ -64,47 +64,6 @@ export default function StudentPortal() {
   const subjectIdParam = searchParams.get("subjectId");
   const [activeSubjectTab, setActiveSubjectTab] = useState("lessons"); // 'lessons' | 'assignments' | 'exams' | 'textbook'
   const [selectedBookIdx, setSelectedBookIdx] = useState(0);
-  const [isSwiping, setIsSwiping] = React.useState(null); // null | "gate_in" | "gate_out"
-
-  const handleGateSwipe = async (type) => {
-    if (!student.id) return;
-    setIsSwiping(type);
-    try {
-      const timeStr = new Date().toLocaleTimeString(isRTL ? "ar-EG" : "en-US", { 
-        hour: "2-digit", 
-        minute: "2-digit" 
-      });
-
-      await entities.Attendance.create({
-        student_id: student.id,
-        student_name: student.full_name || student.name,
-        student_card_id: student.student_id || student.id,
-        date: new Date().toISOString().split('T')[0],
-        type: type,
-        status: "present",
-        time: timeStr,
-        recorded_by: "NFC Smart Gate Simulator",
-        notes: isRTL ? "تم مسح بطاقة الطالب NFC بنجاح عند البوابة المدرسية." : "Student NFC card swiped successfully at school gate."
-      });
-
-      // Invalidate queries to refresh data in parent and student portals
-      queryClient.invalidateQueries({ queryKey: ["student-attendance", student.id] });
-      queryClient.invalidateQueries({ queryKey: ["student-attendance", student.student_id] });
-      queryClient.invalidateQueries({ queryKey: ["student-profile", studentId] });
-
-      toast.success(
-        isRTL 
-          ? `📲 تم تسجيل ${type === "gate_in" ? "الدخول" : "الخروج"} بنجاح عند البوابة المدرسية (${timeStr})!` 
-          : `📲 Swipe ${type === "gate_in" ? "Entrance" : "Exit"} recorded successfully at gate (${timeStr})!`
-      );
-    } catch (err) {
-      console.error(err);
-      toast.error(isRTL ? "فشل تسجيل حضور البوابة الذكية" : "Failed to record smart gate attendance");
-    } finally {
-      setIsSwiping(null);
-    }
-  };
-  
   // Mock student data
   const studentId = localStorage.getItem("portal_user_id") || "S-505";
   
@@ -1988,114 +1947,125 @@ export default function StudentPortal() {
         </motion.div>
       </div>
 
-      {/* NFC Smart Card Gate Attendance Simulator (Frontend Design) */}
+      {/* Homework Snapshot */}
       <motion.div
         initial={{ opacity: 0, y: 15 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.4 }}
         className="mt-8"
       >
-        <Card className="relative overflow-hidden bg-gradient-to-br from-stone-900 via-stone-850 to-emerald-950 text-white rounded-[40px] shadow-2xl border-none p-8">
-          {/* Subtle grid background texture & radial accent glows */}
-          <div className="absolute inset-0 opacity-5 pointer-events-none" style={{ backgroundImage: 'radial-gradient(circle at 1px 1px, white 1px, transparent 0)', backgroundSize: '16px 16px' }} />
-          <div className="absolute -top-32 -left-32 w-80 h-80 bg-teal-500/10 rounded-full blur-[100px]" />
-          <div className="absolute -bottom-32 -right-32 w-80 h-80 bg-emerald-500/15 rounded-full blur-[100px]" />
+        <Card className="relative overflow-hidden bg-white rounded-[40px] shadow-sm border border-stone-100 p-8">
+          <div className="absolute -top-24 -left-24 w-64 h-64 bg-teal-50 rounded-full blur-3xl pointer-events-none" />
+          <div className="absolute -bottom-24 -right-24 w-64 h-64 bg-rose-50 rounded-full blur-3xl pointer-events-none" />
 
-          <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-            {/* Left section: Simulator details */}
-            <div className="lg:col-span-7 space-y-5">
-              <div className="flex items-center gap-3">
-                <div className="h-12 w-12 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400">
-                  <Sparkles size={24} className="animate-pulse" />
-                </div>
-                <div>
-                  <h4 className="font-serif text-2xl font-black tracking-tight">{isRTL ? "محاكي بوابات الحضور والانصراف بالبطاقة الذكية" : "NFC Smart Gate Simulator"}</h4>
-                  <p className="text-stone-400 text-xs font-semibold">{isRTL ? "اضغط لمحاكاة تمرير بطاقتك الذكية عند بوابات الدخول والخروج لتسجيل حضورك الفعلي في قاعدة البيانات." : "Tap to simulate swiping your student smart card at the gates to log your status in real-time."}</p>
-                </div>
-              </div>
+          {(() => {
+            const savedSubmissions = localStorage.getItem("edu_submissions") ? JSON.parse(localStorage.getItem("edu_submissions")) : {};
+            const studentIdVal = localStorage.getItem("portal_user_id") || "STU-882";
+            const isSubmitted = (task) => (savedSubmissions[task.id] || []).some(s => s.studentId === studentIdVal);
+            const pendingAssignments = assignments.filter(task => !isSubmitted(task));
+            const completedCount = assignments.length - pendingAssignments.length;
+            const progressPct = assignments.length > 0 ? Math.round((completedCount / assignments.length) * 100) : 0;
+            const featured = pendingAssignments.length > 0 ? pendingAssignments : assignments;
 
-              {/* Status details */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
-                <div className="bg-white/5 border border-white/10 p-4 rounded-2xl flex items-center gap-3">
-                  <div className="h-8 w-8 rounded-lg bg-emerald-500/10 text-emerald-400 flex items-center justify-center">
-                    <Clock size={16} />
+            return (
+              <div className="relative z-10">
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-7">
+                  <div className="flex items-center gap-3">
+                    <div className="h-12 w-12 rounded-2xl bg-teal-50 text-teal-600 flex items-center justify-center">
+                      <ClipboardCheck size={24} />
+                    </div>
+                    <div>
+                      <h4 className="font-serif text-2xl font-black tracking-tight text-stone-900">{isRTL ? "الواجبات المنزلية" : "Homework"}</h4>
+                      <p className="text-stone-500 text-xs font-semibold">
+                        {assignments.length === 0
+                          ? (isRTL ? "لا توجد واجبات مطلوبة منك حالياً." : "You have no homework assigned right now.")
+                          : (isRTL ? `لديك ${pendingAssignments.length} واجب بانتظار الحل، و${completedCount} واجب تم تسليمه.` : `You have ${pendingAssignments.length} pending and ${completedCount} submitted.`)}
+                      </p>
+                    </div>
                   </div>
-                  <div>
-                    <p className="text-[9px] font-bold text-stone-400 uppercase tracking-widest">{isRTL ? "آخر مسح مسجل" : "Last Activity"}</p>
-                    <p className="text-xs font-bold truncate num-en">
-                      {attendanceLogs.length > 0 
-                        ? `${attendanceLogs[0].type === "gate_in" ? (isRTL ? "دخول" : "Gate-In") : (isRTL ? "خروج" : "Gate-Out")} • ${attendanceLogs[0].time}`
-                        : (isRTL ? "لا توجد سجلات اليوم" : "No swipes today")
-                      }
-                    </p>
-                  </div>
-                </div>
-
-                <div className="bg-white/5 border border-white/10 p-4 rounded-2xl flex items-center gap-3">
-                  <div className={`h-8 w-8 rounded-lg flex items-center justify-center ${attendanceLogs.length > 0 && attendanceLogs[0].type === "gate_in" ? "bg-emerald-500/10 text-emerald-400" : "bg-amber-500/10 text-amber-400"}`}>
-                    <Sparkles size={16} />
-                  </div>
-                  <div>
-                    <p className="text-[9px] font-bold text-stone-400 uppercase tracking-widest">{isRTL ? "الموقع الحالي المفترض" : "Current Location"}</p>
-                    <p className="text-xs font-bold">
-                      {attendanceLogs.length > 0 && attendanceLogs[0].type === "gate_in" 
-                        ? (isRTL ? "داخل الحرم المدرسي 🏫" : "Inside Campus 🏫")
-                        : (isRTL ? "خارج المدرسة 🏡" : "Outside School 🏡")
-                      }
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Right section: Pulsing NFC Swiping simulator panel */}
-            <div className="lg:col-span-5 flex flex-col items-center justify-center p-6 bg-white/5 border border-white/10 rounded-[32px] relative overflow-hidden">
-              {/* Pulsing Scan rings when swiping */}
-              {isSwiping && (
-                <div className="absolute inset-0 bg-emerald-500/5 flex items-center justify-center pointer-events-none z-0">
-                  <span className="absolute h-32 w-32 rounded-full border-4 border-emerald-500/20 animate-ping" />
-                  <span className="absolute h-24 w-24 rounded-full border-4 border-teal-500/30 animate-pulse" />
-                </div>
-              )}
-
-              <div className="relative z-10 w-full text-center space-y-5">
-                {/* Visual NFC Reader device representation */}
-                <div className="flex flex-col items-center">
-                  <div className={`h-16 w-16 rounded-full flex items-center justify-center border transition-all duration-300 ${
-                    isSwiping 
-                      ? "bg-emerald-500 text-stone-950 border-emerald-400 shadow-lg shadow-emerald-500/40 scale-110" 
-                      : "bg-white/10 text-emerald-300 border-white/10"
-                  }`}>
-                    <Sparkles className={`h-8 w-8 ${isSwiping ? "animate-spin" : "animate-pulse"}`} />
-                  </div>
-                  <span className="text-[9px] font-bold text-stone-400 uppercase tracking-widest mt-2">
-                    {isSwiping ? (isRTL ? "جاري قراءة بطاقة NFC..." : "Reading NFC Chip...") : (isRTL ? "جاهز للمسح الذكي" : "NFC Reader Online")}
-                  </span>
-                </div>
-
-                {/* Simulation Actions */}
-                <div className="grid grid-cols-2 gap-3 w-full">
-                  <button
-                    disabled={!!isSwiping}
-                    onClick={() => handleGateSwipe("gate_in")}
-                    className="h-12 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-stone-950 hover:text-stone-900 rounded-2xl font-black text-xs cursor-pointer shadow-lg shadow-emerald-500/10 flex items-center justify-center gap-2 transform active:scale-95 transition-all disabled:opacity-50"
-                  >
-                    <span>📲</span>
-                    <span>{isRTL ? "مسح دخول (IN)" : "Gate IN"}</span>
-                  </button>
-
-                  <button
-                    disabled={!!isSwiping}
-                    onClick={() => handleGateSwipe("gate_out")}
-                    className="h-12 bg-white/10 hover:bg-white/20 text-white rounded-2xl font-bold text-xs cursor-pointer flex items-center justify-center gap-2 border border-white/10 transform active:scale-95 transition-all disabled:opacity-50"
-                  >
-                    <span>🚶‍♂️</span>
-                    <span>{isRTL ? "مسح خروج (OUT)" : "Gate OUT"}</span>
+                  <button onClick={() => navigate("/student-portal?view=homework")} className={`${btnOutline} h-11 px-5 rounded-xl`}>
+                    {isRTL ? "عرض جميع الواجبات" : "View All Homework"}
+                    <ChevronLeft size={16} className={isRTL ? "" : "rotate-180"} />
                   </button>
                 </div>
+
+                {assignments.length === 0 ? (
+                  <div className="rounded-3xl border border-dashed border-stone-200 bg-stone-50 p-10 text-center">
+                    <FileText className="h-8 w-8 text-stone-300 mx-auto mb-2" />
+                    <p className="text-stone-400 text-xs font-bold">{isRTL ? "لا توجد واجبات دراسية حالياً." : "No homework assigned currently."}</p>
+                  </div>
+                ) : (
+                  <>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+                      <div className="rounded-2xl bg-rose-50 border border-rose-100 p-4 flex items-center gap-3">
+                        <div className="h-9 w-9 rounded-xl bg-white text-rose-500 flex items-center justify-center shadow-sm">
+                          <Clock size={18} />
+                        </div>
+                        <div>
+                          <p className="text-[9px] font-bold text-stone-400 uppercase tracking-widest">{isRTL ? "بانتظار الحل" : "Pending"}</p>
+                          <p className="text-lg font-black text-rose-600 leading-none num-en">{pendingAssignments.length}</p>
+                        </div>
+                      </div>
+                      <div className="rounded-2xl bg-emerald-50 border border-emerald-100 p-4 flex items-center gap-3">
+                        <div className="h-9 w-9 rounded-xl bg-white text-emerald-600 flex items-center justify-center shadow-sm">
+                          <CheckCircle2 size={18} />
+                        </div>
+                        <div>
+                          <p className="text-[9px] font-bold text-stone-400 uppercase tracking-widest">{isRTL ? "تم تسليمه" : "Submitted"}</p>
+                          <p className="text-lg font-black text-emerald-600 leading-none num-en">{completedCount}</p>
+                        </div>
+                      </div>
+                      <div className="rounded-2xl bg-stone-50 border border-stone-100 p-4">
+                        <div className="flex items-center justify-between mb-2">
+                          <p className="text-[9px] font-bold text-stone-400 uppercase tracking-widest">{isRTL ? "نسبة الإنجاز" : "Completion"}</p>
+                          <p className="text-xs font-black text-teal-700 num-en">{progressPct}%</p>
+                        </div>
+                        <div className="h-2.5 bg-stone-200 rounded-full overflow-hidden">
+                          <div className="h-full bg-teal-600 rounded-full transition-all duration-500" style={{ width: `${progressPct}%` }} />
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                      {featured.slice(0, 4).map((task) => {
+                        const isDone = isSubmitted(task);
+                        return (
+                          <button
+                            key={task.id}
+                            onClick={() => handleStartTask(task)}
+                            className="group flex items-center gap-4 p-4 rounded-2xl border border-stone-100 bg-stone-50/60 hover:bg-white hover:shadow-lg hover:border-teal-100 text-start transition-all cursor-pointer"
+                          >
+                            <div className="h-11 w-11 shrink-0 rounded-xl bg-white text-teal-600 flex items-center justify-center shadow-sm group-hover:scale-105 transition-transform">
+                              <FileText size={20} />
+                            </div>
+                            <div className="flex-1 min-w-0">
+                              <p className="font-bold text-sm text-stone-800 truncate group-hover:text-teal-700 transition-colors">{task.title}</p>
+                              <div className="flex items-center gap-2 mt-1 text-[10px] font-bold uppercase tracking-widest text-stone-400">
+                                <span>{task.subject}</span>
+                                <span className="h-1 w-1 rounded-full bg-stone-300" />
+                                <span className="flex items-center gap-1 text-rose-500">
+                                  <Clock size={10} /> <span className="num-en normal-case">{task.dueDate}</span>
+                                </span>
+                              </div>
+                            </div>
+                            {isDone ? (
+                              <span className="shrink-0 text-[10px] font-black text-emerald-600 flex items-center gap-1">
+                                <CheckCircle2 size={14} /> {isRTL ? "تم" : "Done"}
+                              </span>
+                            ) : (
+                              <span className="shrink-0 h-9 w-9 rounded-full bg-stone-900 text-white flex items-center justify-center group-hover:bg-teal-600 transition-colors">
+                                <ChevronLeft size={16} className={isRTL ? "" : "rotate-180"} />
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </>
+                )}
               </div>
-            </div>
-          </div>
+            );
+          })()}
         </Card>
       </motion.div>
 
