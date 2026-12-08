@@ -18,7 +18,6 @@ import RoleLogin from './pages/RoleLogin';
 import Gateway from './pages/Gateway';
 import { BranchProvider } from './lib/BranchContext';
 import FounderLogin from './pages/FounderLogin';
-import FounderDashboard from './pages/FounderDashboard';
 
 const PageLoader = () => (
   <div className="fixed inset-0 flex items-center justify-center bg-background">
@@ -41,6 +40,7 @@ const WeeklyAttendanceSummary = lazy(() => import('./pages/WeeklyAttendanceSumma
 const Materials = lazy(() => import('./pages/Materials'));
 const Schedules = lazy(() => import('./pages/Schedules'));
 const Store = lazy(() => import('./pages/Store'));
+const FounderDashboard = lazy(() => import('./pages/FounderDashboard'));
 const StudentCard = lazy(() => import('./pages/StudentCard'));
 const StudyRooms = lazy(() => import('./pages/StudyRooms'));
 

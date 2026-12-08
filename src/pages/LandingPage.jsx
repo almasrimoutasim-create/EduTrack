@@ -267,6 +267,7 @@ export default function LandingPage() {
                         <motion.img
                           key={idx}
                           src={slides[idx].img}
+                          fetchPriority={idx === 0 ? "high" : "auto"}
                           alt={slides[idx].caption}
                           onError={(e) => { e.currentTarget.src = "https://images.unsplash.com/photo-1503676260728-1c00da094a0b?q=80&w=800&auto=format&fit=crop"; }}
                           initial={{ opacity: 0, scale: 1.04 }}
