@@ -49,7 +49,7 @@ import PageHeader from "@/components/shared/PageHeader";
 import StudentLevelsXP from "@/components/student-dashboard/StudentLevelsXP";
 import StudentRecordedVideos from "@/components/student/StudentRecordedVideos";
 import { resolveFileUrl } from "@/lib/materialFile";
-import { formatMeetingUrl, getMeetingPlatform } from "@/utils/meetingHelper";
+import { formatMeetingUrl } from "@/utils/meetingHelper";
 
 const btnOutline = "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-2xl text-sm font-semibold transition-all border-2 border-stone-300 bg-white text-stone-800 hover:bg-stone-50 hover:border-stone-400 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed";
 const btnPrimary = "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-2xl text-sm font-semibold transition-all bg-stone-900 text-white hover:bg-black cursor-pointer shadow-lg shadow-stone-200 disabled:opacity-50 disabled:cursor-not-allowed";
@@ -151,9 +151,13 @@ export default function StudentPortal() {
     enabled: !!student?.student_id
   });
 
-  const { data: allLibraryBooks = [], isLoading: isLibraryBooksLoading, error: libraryBooksError } = useQuery({
+  // The legacy library_books table is optional (some deployments never created
+  // it). The real curriculum library lives in study_materials, so a failure here
+  // must never blank out the digital library. Fail fast and treat it as empty.
+  const { data: allLibraryBooks = [], isLoading: isLibraryBooksLoading } = useQuery({
     queryKey: ["student-library-books"],
-    queryFn: () => entities.LibraryBook.list("-created_at", 500)
+    queryFn: () => entities.LibraryBook.list("-created_at", 500),
+    retry: false
   });
 
   const { data: classStudents = [] } = useQuery({
@@ -1491,7 +1495,7 @@ export default function StudentPortal() {
                   <h2 className="text-xl font-serif font-black text-stone-900">
                     {isRTL ? `كتب الصف ${student?.grade || ""}` : `Books for Grade ${student?.grade || ""}`}
                   </h2>
-                  {!isLibraryBooksLoading && !isStudyMaterialsLoading && !libraryBooksError && !studyMaterialsError && (
+                  {!isLibraryBooksLoading && !isStudyMaterialsLoading && !studyMaterialsError && (
                     <Badge className="bg-teal-50 text-teal-700 border-none font-bold">
                       {studentGradeBooks.length} {isRTL ? "كتاب" : "books"}
                     </Badge>
@@ -1499,7 +1503,7 @@ export default function StudentPortal() {
                 </div>
                 {isLibraryBooksLoading || isStudyMaterialsLoading ? (
                   <p className="text-sm text-stone-500">{isRTL ? "جاري تحميل الكتب..." : "Loading books..."}</p>
-                ) : libraryBooksError || studyMaterialsError ? (
+                ) : studyMaterialsError && studentGradeBooks.length === 0 ? (
                   <Card className="p-8 text-center border border-rose-200 bg-rose-50 text-rose-700 rounded-2xl">
                     {isRTL ? "تعذر تحميل الكتب. أعد تحميل الصفحة وحاول مرة أخرى." : "Books could not be loaded. Refresh the page and try again."}
                   </Card>

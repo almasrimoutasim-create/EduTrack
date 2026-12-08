@@ -945,15 +945,52 @@ const EFFECTIVE_DATABASE_URL = (ENV_DATABASE_URL && !ENV_DATABASE_URL.includes(B
     console.error('[neon] failed to alter donations table:', err.message);
   });
 
-  // Alter library_books table to add thumbnail_url and subject_id columns
+  // Ensure the legacy library_books table exists in every environment, then add
+  // any newer columns. Several pages (admin Library, student digital library)
+  // query LibraryBook; a missing table made those requests 500 and blanked out
+  // the whole library. Mirrors the study_materials schema.
   sql`
-    ALTER TABLE library_books
-    ADD COLUMN IF NOT EXISTS thumbnail_url TEXT,
-    ADD COLUMN IF NOT EXISTS subject_id UUID;
-  `.then(() => {
-    console.log('[neon] library_books table altered successfully');
+    CREATE TABLE IF NOT EXISTS library_books (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      title TEXT NOT NULL,
+      author TEXT,
+      isbn TEXT,
+      category TEXT,
+      status TEXT DEFAULT 'available',
+      subject_name TEXT,
+      subject_code TEXT,
+      grade TEXT,
+      file_url TEXT,
+      description TEXT,
+      uploaded_by TEXT,
+      thumbnail_url TEXT,
+      subject_id UUID,
+      school_id UUID,
+      created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+    )
+  `.then(async () => {
+    await sql`
+      ALTER TABLE library_books
+      ADD COLUMN IF NOT EXISTS author TEXT,
+      ADD COLUMN IF NOT EXISTS isbn TEXT,
+      ADD COLUMN IF NOT EXISTS category TEXT,
+      ADD COLUMN IF NOT EXISTS status TEXT DEFAULT 'available',
+      ADD COLUMN IF NOT EXISTS subject_name TEXT,
+      ADD COLUMN IF NOT EXISTS subject_code TEXT,
+      ADD COLUMN IF NOT EXISTS grade TEXT,
+      ADD COLUMN IF NOT EXISTS file_url TEXT,
+      ADD COLUMN IF NOT EXISTS description TEXT,
+      ADD COLUMN IF NOT EXISTS uploaded_by TEXT,
+      ADD COLUMN IF NOT EXISTS thumbnail_url TEXT,
+      ADD COLUMN IF NOT EXISTS subject_id UUID,
+      ADD COLUMN IF NOT EXISTS school_id UUID;
+    `;
+    await sql`CREATE INDEX IF NOT EXISTS idx_library_books_school_id ON library_books(school_id)`;
+    await sql`CREATE INDEX IF NOT EXISTS idx_library_books_school_created ON library_books(school_id, created_at DESC)`;
+    console.log('[neon] library_books table verified/created');
   }).catch(err => {
-    console.error('[neon] failed to alter library_books table:', err.message);
+    console.error('[neon] failed to verify/create library_books table:', err.message);
   });
 
 
