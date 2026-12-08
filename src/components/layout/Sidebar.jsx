@@ -2,8 +2,8 @@ import { Link, useLocation } from "react-router-dom";
 import {
   LayoutDashboard, Users, GraduationCap, BookOpen, ClipboardCheck,
   FileText, ShoppingCart, Menu, X, Newspaper, Trophy, DollarSign, Shield, BarChart3, LogOut,
-  Calendar, FileSpreadsheet, Award, History, Layers, Clock, FolderArchive, HelpCircle, Settings,
-  Briefcase, CreditCard, Search, Percent, AlertTriangle, PlusCircle, UserCheck, ArrowLeft, MessageSquare,
+  Calendar, FileSpreadsheet, Award, Layers, Clock, FolderArchive, Settings,
+  CreditCard, PlusCircle, UserCheck, ArrowLeft, MessageSquare,
   Megaphone, Video, ChevronDown, Bus, ShoppingBag, Printer, Building2, BookMarked
 } from "lucide-react";
 import { useState, useEffect } from "react";
@@ -441,7 +441,7 @@ export default function Sidebar() {
 
       <button
         className={cn(
-          "fixed top-4 z-50 lg:hidden no-print bg-white/80 backdrop-blur-md shadow-sm rounded-xl border border-stone-100 cursor-pointer text-stone-400 hover:text-stone-900 hover:bg-stone-100 rounded-lg w-10 h-10 p-0 flex items-center justify-center",
+          "fixed top-4 z-50 lg:hidden no-print bg-white/80 backdrop-blur-md shadow-sm rounded-xl border border-stone-100 cursor-pointer text-stone-400 hover:text-stone-900 hover:bg-stone-100 w-10 h-10 p-0 flex items-center justify-center",
           isRTL ? "right-4" : "left-4"
         )}
         style={{ color: '#1c1917' }}

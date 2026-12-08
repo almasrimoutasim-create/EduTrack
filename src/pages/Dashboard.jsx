@@ -5,23 +5,17 @@ import {
   Users,
   GraduationCap,
   BookOpen,
-  ClipboardCheck,
   Calendar as CalendarIcon,
   Award,
   Sparkles,
   ArrowUpRight,
   UserPlus,
-  UserCheck,
   ClipboardPlus,
   UserCog,
   Clock,
   Send,
   LayoutDashboard,
-  HeartPulse,
-  Wallet,
-  BookMarked,
-  TrendingUp,
-  Megaphone
+  HeartPulse
 } from "lucide-react";
 import { motion } from "framer-motion";
 import { useNavigate } from "react-router-dom";
@@ -67,11 +61,6 @@ export default function Dashboard() {
     queryFn: () => entities.StaffMember.list("-created_at", 100),
     staleTime: 1000 * 60 * 10
   });
-  const { data: attendance = [] } = useQuery({
-    queryKey: ["attendance-recent"],
-    queryFn: () => entities.Attendance.list("-created_date", 8),
-    staleTime: 1000 * 60 * 2
-  });
   const { data: allAttendance = [] } = useQuery({
     queryKey: ["attendance-trends"],
     queryFn: () => entities.Attendance.list("-date", 200),
@@ -114,7 +103,6 @@ export default function Dashboard() {
   const activeStaff = staff.filter(s => s.status === "active" || !s.status).length;
   const pendingRequests = registrationRequests.filter(r => r.status === "pending");
   const todayDate = format(new Date(), "yyyy-MM-dd");
-  const todayAttendance = attendance.filter(a => a.date === todayDate).length;
 
   // Attendance rate for today (based on allAttendance)
   const todayAll = allAttendance.filter(a => a.date === todayDate);
@@ -347,60 +335,8 @@ export default function Dashboard() {
               <AnnouncementsWidget announcements={announcements} />
             </div>
 
-            {/* Overview bottom: Financial + Recent Attendance */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              <FinancialOverviewCard studentFees={studentFees} feePayments={feePayments} />
-
-              {/* Recent Attendance mini */}
-              <Card className="p-6 border-none shadow-sm hover:shadow-lg transition-all duration-500 bg-white/50 backdrop-blur-xl">
-                <div className="flex items-center justify-between mb-5">
-                  <div className="flex items-center gap-3">
-                    <div className="h-10 w-10 rounded-2xl bg-blue-500/10 flex items-center justify-center">
-                      <ClipboardCheck className="h-5 w-5 text-blue-600" />
-                    </div>
-                    <div>
-                      <h3 className="font-bold text-base">{t("dashboard.recentAttendance", language)}</h3>
-                      <p className="text-xs text-muted-foreground">{todayAttendance} {t("dashboard.attendanceToday", language)}</p>
-                    </div>
-                  </div>
-                  <button className="text-blue-600 text-xs font-semibold hover:underline flex items-center gap-1" onClick={() => navigate("/attendance")}>
-                    {t("common.view", language)} <ArrowUpRight size={12} />
-                  </button>
-                </div>
-                {attendance.length === 0 ? (
-                  <div className="flex flex-col items-center justify-center py-10 text-muted-foreground">
-                    <ClipboardCheck size={40} className="opacity-10 mb-3" />
-                    <p className="text-sm">{t("common.noRecords", language)}</p>
-                  </div>
-                ) : (
-                  <div className="space-y-3">
-                    {attendance.map(a => (
-                      <div key={a.id} className="flex items-center justify-between p-3 rounded-2xl bg-stone-50/50 hover:bg-white hover:shadow-sm transition-all border border-transparent hover:border-stone-100">
-                        <div className="flex items-center gap-3">
-                          <div className="h-9 w-9 rounded-full bg-stone-200 flex items-center justify-center font-bold text-stone-500 text-sm">
-                            {a.student_name?.[0]}
-                          </div>
-                          <div>
-                            <p className="text-sm font-bold">{a.student_name}</p>
-                            <p className="text-xs text-muted-foreground capitalize">
-                              {a.type?.replace("_", " ")} {a.time && `· ${a.time}`}
-                            </p>
-                          </div>
-                        </div>
-                        <Badge
-                          variant={a.status === "present" ? "default" : a.status === "late" ? "secondary" : "destructive"}
-                          className="px-3 py-1 rounded-lg text-xs capitalize font-bold"
-                        >
-                          {isRTL
-                            ? (a.status === "present" ? "حاضر" : a.status === "late" ? "متأخر" : "غائب")
-                            : a.status}
-                        </Badge>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </Card>
-            </div>
+            {/* Overview bottom: Financial */}
+            <FinancialOverviewCard studentFees={studentFees} feePayments={feePayments} />
           </TabsContent>
 
           {/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -424,56 +360,6 @@ export default function Dashboard() {
                 <LeaderboardWidget />
               </div>
             </div>
-
-            {/* Full-width attendance list */}
-            <Card className="p-6 border-none shadow-sm hover:shadow-lg transition-all bg-white/50 backdrop-blur-xl">
-              <div className="flex items-center justify-between mb-5">
-                <div className="flex items-center gap-3">
-                  <div className="h-10 w-10 rounded-2xl bg-blue-500/10 flex items-center justify-center">
-                    <ClipboardCheck className="h-5 w-5 text-blue-600" />
-                  </div>
-                  <div>
-                    <h3 className="font-bold text-base">{t("dashboard.recentAttendance", language)}</h3>
-                    <p className="text-xs text-muted-foreground">{todayAttendance} {t("dashboard.attendanceToday", language)}</p>
-                  </div>
-                </div>
-                <button className="text-blue-600 text-xs font-semibold hover:underline flex items-center gap-1" onClick={() => navigate("/attendance")}>
-                  {t("common.view", language)} <ArrowUpRight size={12} />
-                </button>
-              </div>
-              {attendance.length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-12 text-muted-foreground">
-                  <ClipboardCheck size={48} className="opacity-10 mb-4" />
-                  <p>{t("common.noRecords", language)}</p>
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {attendance.map(a => (
-                    <div key={a.id} className="flex items-center justify-between p-4 rounded-2xl bg-stone-50/50 hover:bg-white hover:shadow-sm transition-all border border-transparent hover:border-stone-100">
-                      <div className="flex items-center gap-4">
-                        <div className="h-10 w-10 rounded-full bg-stone-200 flex items-center justify-center font-bold text-stone-500">
-                          {a.student_name?.[0]}
-                        </div>
-                        <div>
-                          <p className="text-sm font-bold">{a.student_name}</p>
-                          <p className="text-xs text-muted-foreground capitalize">
-                            {a.type?.replace("_", " ")} {a.time && `· ${a.time}`}
-                          </p>
-                        </div>
-                      </div>
-                      <Badge
-                        variant={a.status === "present" ? "default" : a.status === "late" ? "secondary" : "destructive"}
-                        className="px-3 py-1 rounded-lg text-xs capitalize font-bold"
-                      >
-                        {isRTL
-                          ? (a.status === "present" ? "حاضر" : a.status === "late" ? "متأخر" : "غائب")
-                          : a.status}
-                      </Badge>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </Card>
           </TabsContent>
 
           {/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
