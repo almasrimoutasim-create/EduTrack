@@ -56,6 +56,91 @@ import { formatMeetingUrl } from "@/utils/meetingHelper";
 const btnOutline = "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-2xl text-sm font-semibold transition-all border-2 border-stone-300 bg-white text-stone-800 hover:bg-stone-50 hover:border-stone-400 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed";
 const btnPrimary = "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-2xl text-sm font-semibold transition-all bg-stone-900 text-white hover:bg-black cursor-pointer shadow-lg shadow-stone-200 disabled:opacity-50 disabled:cursor-not-allowed";
 
+/** Single fallback identity so XP and submission lookups never diverge. */
+const FALLBACK_STUDENT_ID = "STU-882";
+
+/** Parse JSON without ever throwing (corrupted localStorage must not blank the page). */
+const safeJsonParse = (raw, fallback) => {
+  if (!raw) return fallback;
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed ?? fallback;
+  } catch {
+    return fallback;
+  }
+};
+
+const readStoredJson = (key, fallback) => safeJsonParse(localStorage.getItem(key), fallback);
+
+const readStoredArray = (key) => {
+  const value = readStoredJson(key, []);
+  return Array.isArray(value) ? value : [];
+};
+
+const readStoredObject = (key) => {
+  const value = readStoredJson(key, {});
+  return value && typeof value === "object" && !Array.isArray(value) ? value : {};
+};
+
+/** Uploaded files live on the API host; Drive links must become /preview URLs. */
+const buildFilePreviewUrl = (url) => formatDrivePreviewUrl(resolveFileUrl(url));
+
+/** Some legacy assignments were saved without a questions array. */
+const getAssignmentQuestions = (asm) => (Array.isArray(asm?.questions) ? asm.questions : []);
+
+const decodeUrlParam = (value) => {
+  if (!value) return "";
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+};
+
+const DAY_PRESENT_STATUSES = ["present", "late", "left"];
+
+/**
+ * Collapse raw attendance rows into one status per day, using the same rule as
+ * AttendanceSummary: daily attendance comes from gate_in / daily rows, and a
+ * day counts as present if any of its rows says present/late/left.
+ */
+const summarizeAttendanceDays = (logs) => {
+  const rows = Array.isArray(logs) ? logs : [];
+  const byDay = new Map();
+
+  for (const log of rows) {
+    const type = log?.type || "daily";
+    if (type !== "gate_in" && type !== "daily") continue;
+    const rawDate = log?.date || log?.created_at;
+    if (!rawDate) continue;
+    const dayKey = String(rawDate).slice(0, 10);
+    const status = String(log?.status || "").toLowerCase();
+
+    if (DAY_PRESENT_STATUSES.includes(status)) {
+      byDay.set(dayKey, "present");
+    } else if (status === "absent" && byDay.get(dayKey) !== "present") {
+      byDay.set(dayKey, "absent");
+    } else if (!byDay.has(dayKey)) {
+      byDay.set(dayKey, "");
+    }
+  }
+
+  // Legacy rows without a type: treat each status row as its own day.
+  if (byDay.size === 0) {
+    rows.forEach((log, index) => {
+      const status = String(log?.status || "").toLowerCase();
+      if (!status) return;
+      const dayKey = String(log?.date || log?.id || index).slice(0, 10);
+      byDay.set(
+        dayKey,
+        DAY_PRESENT_STATUSES.includes(status) ? "present" : status === "absent" ? "absent" : ""
+      );
+    });
+  }
+
+  return [...byDay.values()];
+};
+
 export default function StudentPortal() {
   const { language } = useLanguage();
   const isRTL = language === "ar";
@@ -68,7 +153,7 @@ export default function StudentPortal() {
   const [selectedBookIdx, setSelectedBookIdx] = useState(0);
   const [readyExam, setReadyExam] = useState(null);
   // Mock student data
-  const studentId = localStorage.getItem("portal_user_id") || "S-505";
+  const studentId = localStorage.getItem("portal_user_id") || FALLBACK_STUDENT_ID;
   
   const { data: student = {} } = useQuery({ 
     queryKey: ["student-profile", studentId], 
@@ -83,11 +168,6 @@ export default function StudentPortal() {
   const { data: allStudyMaterials = [], isLoading: isStudyMaterialsLoading, error: studyMaterialsError } = useQuery({
     queryKey: ["student-all-study-materials"],
     queryFn: () => entities.StudyMaterial.list("-created_date", 500)
-  });
-
-  const { data: materials = [] } = useQuery({
-    queryKey: ["student-materials"],
-    queryFn: () => entities.StudyMaterial.list("-created_date", 4)
   });
 
   // Teacher-created exams (same endpoint the student dashboard uses).
@@ -153,6 +233,14 @@ export default function StudentPortal() {
     if (str.includes("سادس")) return "6";
     return str;
   };
+
+  // Sidebar study materials: only published items for this student's grade.
+  const sidebarMaterials = (allStudyMaterials || [])
+    .filter((m) =>
+      m.is_published !== false &&
+      (!student?.grade || !m.grade || normalizeGradeVal(m.grade) === normalizeGradeVal(student.grade))
+    )
+    .slice(0, 4);
 
   const studentGradeLibraryBooks = student?.grade
     ? allLibraryBooks.filter(book => normalizeGradeVal(book.grade) === normalizeGradeVal(student.grade))
@@ -257,9 +345,8 @@ export default function StudentPortal() {
   };
 
   const loadAssignments = (e) => {
-    const saved = localStorage.getItem("edu_assignments");
-    if (saved) {
-      const parsed = JSON.parse(saved);
+    const parsed = readStoredArray("edu_assignments");
+    if (localStorage.getItem("edu_assignments")) {
       const studentGrade = student?.grade;
       const studentSection = student?.section || student?.class_section || "";
 
@@ -267,8 +354,9 @@ export default function StudentPortal() {
       const relevant = parsed.filter(asm => isAssignmentForStudent(asm, studentGrade, studentSection));
 
       if (e && e.key === "edu_assignments") {
-        const oldVal = e.oldValue ? JSON.parse(e.oldValue) : [];
-        const oldRelevant = oldVal.filter(asm => isAssignmentForStudent(asm, studentGrade, studentSection));
+        const oldVal = safeJsonParse(e.oldValue, []);
+        const oldList = Array.isArray(oldVal) ? oldVal : [];
+        const oldRelevant = oldList.filter(asm => isAssignmentForStudent(asm, studentGrade, studentSection));
         if (relevant.length > oldRelevant.length) {
           const newAsm = relevant[0];
           if (newAsm) {
@@ -292,11 +380,10 @@ export default function StudentPortal() {
   }, [student?.grade, student?.section]);
 
   const handleStartTask = (asm) => {
-    const savedSubmissions = localStorage.getItem("edu_submissions");
-    const submissions = savedSubmissions ? JSON.parse(savedSubmissions) : {};
-    const asmSubs = submissions[asm.id] || [];
-    const studentId = localStorage.getItem("portal_user_id") || "STU-882";
-    const existingSub = asmSubs.find(s => s.studentId === studentId);
+    const submissions = readStoredObject("edu_submissions");
+    const asmSubs = Array.isArray(submissions[asm.id]) ? submissions[asm.id] : [];
+    const currentStudentId = localStorage.getItem("portal_user_id") || FALLBACK_STUDENT_ID;
+    const existingSub = asmSubs.find(s => s.studentId === currentStudentId);
 
     setSelectedAsm(asm);
     if (existingSub) {
@@ -304,7 +391,7 @@ export default function StudentPortal() {
       setIsViewOnly(true);
     } else {
       const initialAnswers = {};
-      asm.questions.forEach(q => {
+      getAssignmentQuestions(asm).forEach(q => {
         initialAnswers[q.id] = q.type === "checkbox" ? [] : "";
       });
       setAnswers(initialAnswers);
@@ -315,7 +402,7 @@ export default function StudentPortal() {
 
   const openStudyMaterial = (material) => {
     const rawUrl = material?.file_url || material?.external_url;
-    const url = formatDrivePreviewUrl(rawUrl) || resolveFileUrl(rawUrl);
+    const url = buildFilePreviewUrl(rawUrl);
     if (url) {
       window.open(url, "_blank", "noopener,noreferrer");
       return;
@@ -372,12 +459,13 @@ export default function StudentPortal() {
     setIsSubmitting(true);
     try {
       const studentName = localStorage.getItem("portal_user_name") || "أحمد علي الخطيب";
-      const studentId = localStorage.getItem("portal_user_id") || "STU-882";
+      const studentId = localStorage.getItem("portal_user_id") || FALLBACK_STUDENT_ID;
+      const questions = getAssignmentQuestions(selectedAsm);
       
       let autoScore = 0;
       const grades = {};
       
-      selectedAsm.questions.forEach(q => {
+      questions.forEach(q => {
         const studentAns = answers[q.id];
         if (q.type === "mcq") {
           const isCorrect = studentAns === q.correctAnswer;
@@ -399,16 +487,15 @@ export default function StudentPortal() {
         studentName,
         studentId,
         submittedAt: new Date().toISOString().replace("T", " ").substring(0, 16),
-        status: selectedAsm.questions.some(q => q.type === "short" || q.type === "paragraph") ? "pending" : "graded",
+        status: questions.some(q => q.type === "short" || q.type === "paragraph") ? "pending" : "graded",
         score: autoScore,
         answers,
         grades,
         feedback: ""
       };
 
-      const savedSubmissions = localStorage.getItem("edu_submissions");
-      const submissions = savedSubmissions ? JSON.parse(savedSubmissions) : {};
-      const asmSubs = submissions[selectedAsm.id] || [];
+      const submissions = readStoredObject("edu_submissions");
+      const asmSubs = Array.isArray(submissions[selectedAsm.id]) ? submissions[selectedAsm.id] : [];
       
       const filteredSubs = asmSubs.filter(s => s.studentId !== studentId);
       submissions[selectedAsm.id] = [...filteredSubs, newSubmission];
@@ -416,7 +503,7 @@ export default function StudentPortal() {
 
       const savedAssignments = localStorage.getItem("edu_assignments");
       if (savedAssignments) {
-        const asms = JSON.parse(savedAssignments);
+        const asms = readStoredArray("edu_assignments");
         const updatedAsms = asms.map(asm => {
           if (asm.id === selectedAsm.id) {
             const currentSubs = submissions[asm.id] || [];
@@ -478,27 +565,29 @@ export default function StudentPortal() {
   const awardsXP = studentAwards.reduce((sum, a) => sum + (Number(a.points) || 0), 0);
   
   // Homework XP
-  const savedSubmissionsForXP = localStorage.getItem("edu_submissions") ? JSON.parse(localStorage.getItem("edu_submissions")) : {};
+  const savedSubmissionsForXP = readStoredObject("edu_submissions");
   const studentIdForXP = student.student_id || studentId;
   let homeworkXP = 0;
   assignments.forEach(task => {
-    const asmSubs = savedSubmissionsForXP[task.id] || [];
+    const asmSubs = Array.isArray(savedSubmissionsForXP[task.id]) ? savedSubmissionsForXP[task.id] : [];
     const sub = asmSubs.find(s => s.studentId === studentIdForXP || s.studentId === student.id);
     if (sub && sub.score) {
       homeworkXP += Number(sub.score) || 0;
     }
   });
 
-  // Attendance XP (50 XP per present day / gate_in)
-  const presentDaysCount = attendanceLogs.filter(l => l.status === "present" || l.type === "gate_in").length;
-  const attendanceXP = presentDaysCount * 50;
-
-  // Attendance snapshot card (replaces the old EduWallet card)
-  const attendancePresentDays = attendanceLogs.filter(l => l.status === "present").length;
-  const attendanceAbsentDays = attendanceLogs.filter(l => l.status === "absent").length;
-  const attendanceRate = attendanceLogs.length > 0
-    ? Math.min(100, Math.round((attendancePresentDays / attendanceLogs.length) * 100))
+  // Attendance snapshot card (replaces the old EduWallet card).
+  // Only real school days count, so gate_out/bus/class rows cannot dilute the rate.
+  const attendanceDayStatuses = summarizeAttendanceDays(attendanceLogs);
+  const attendancePresentDays = attendanceDayStatuses.filter(status => status === "present").length;
+  const attendanceAbsentDays = attendanceDayStatuses.filter(status => status === "absent").length;
+  const attendanceTrackedDays = attendancePresentDays + attendanceAbsentDays;
+  const attendanceRate = attendanceTrackedDays > 0
+    ? Math.min(100, Math.round((attendancePresentDays / attendanceTrackedDays) * 100))
     : null;
+
+  // Attendance XP (50 XP per present day)
+  const attendanceXP = attendancePresentDays * 50;
 
   const totalXP = baseXP + awardsXP + homeworkXP + attendanceXP;
   const studentLevel = Math.floor(totalXP / 500) + 1;
@@ -562,7 +651,7 @@ export default function StudentPortal() {
                   </Card>
                 ) : (
                   studentAnnouncements.map(ann => {
-                    const isRead = JSON.parse(localStorage.getItem("read_announcements") || "[]").includes(ann.id);
+                    const isRead = readStoredArray("read_announcements").includes(ann.id);
                     return (
                       <Card key={ann.id} className="p-6 bg-white border-none shadow-sm rounded-[30px] relative overflow-hidden">
                         {ann.priority === "high" && (
@@ -585,7 +674,7 @@ export default function StudentPortal() {
                             {!isRead && (
                               <button
                                 onClick={() => {
-                                  const read = JSON.parse(localStorage.getItem("read_announcements") || "[]");
+                                  const read = readStoredArray("read_announcements");
                                   if (!read.includes(ann.id)) {
                                     localStorage.setItem("read_announcements", JSON.stringify([...read, ann.id]));
                                     window.location.reload();
@@ -607,7 +696,7 @@ export default function StudentPortal() {
           ) : view === "materials" ? (
             <div className="space-y-6">
               {subjectIdParam ? (() => {
-                const decodedName = decodeURIComponent(subjectIdParam);
+                const decodedName = decodeUrlParam(subjectIdParam);
                 const selectedSubject = studentSubjects.find(s => s.id === subjectIdParam || s.name === decodedName);
                 
                 if (!selectedSubject) {
@@ -623,8 +712,10 @@ export default function StudentPortal() {
 
                 // Filter data
                 const subjectMaterials = allStudyMaterials.filter(m => 
-                  m.subject_id === selectedSubject.id || 
-                  m.subject_name?.toLowerCase() === selectedSubject.name?.toLowerCase()
+                  m.is_published !== false && (
+                    m.subject_id === selectedSubject.id || 
+                    m.subject_name?.toLowerCase() === selectedSubject.name?.toLowerCase()
+                  )
                 );
 
                 const subjectTasks = studentTasks.filter(t => 
@@ -644,7 +735,7 @@ export default function StudentPortal() {
                   const t = type?.toLowerCase();
                   if (t?.includes("pdf") || t?.includes("doc")) return { icon: FileText, color: "text-rose-500", bg: "bg-rose-50" };
                   if (t?.includes("video") || t?.includes("mp4")) return { icon: PlayCircle, color: "text-blue-500", bg: "bg-blue-50" };
-                  return { icon: BookOpen, color: "text-teal-650", bg: "bg-teal-50" };
+                  return { icon: BookOpen, color: "text-teal-600", bg: "bg-teal-50" };
                 };
 
                 // --- Textbook: filter LibraryBooks and StudyMaterials (type="textbook") linked to this subject ---
@@ -662,7 +753,7 @@ export default function StudentPortal() {
                     title: m.title,
                     author: m.teacher_name || m.author || (isRTL ? "منهج دراسي رسمي" : "Official Curriculum"),
                     description: m.description,
-                    file_url: formatDrivePreviewUrl(m.file_url || m.external_url) || resolveFileUrl(m.file_url || m.external_url),
+                    file_url: buildFilePreviewUrl(m.file_url || m.external_url),
                     thumbnail_url: m.cover_image_url || m.thumbnail_url || null,
                     subject_code: selectedSubject.code,
                     subject_name: m.subject_name || selectedSubject.name,
@@ -729,7 +820,7 @@ export default function StudentPortal() {
                           className={`py-3 px-6 text-sm font-bold border-b-2 transition-all relative ${
                             activeSubjectTab === tab.id 
                               ? "border-teal-600 text-teal-600" 
-                              : "border-transparent text-stone-500 hover:text-stone-850"
+                              : "border-transparent text-stone-500 hover:text-stone-800"
                           }`}
                         >
                           <span className="flex items-center gap-1.5">
@@ -757,6 +848,7 @@ export default function StudentPortal() {
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                               {subjectMaterials.map(mat => {
                                 const style = getFileIcon(mat.type);
+                                const materialUrl = buildFilePreviewUrl(mat.file_url || mat.external_url);
                                 return (
                                   <Card key={mat.id} className="p-5 bg-white border-none shadow-sm rounded-2xl flex items-center justify-between hover:shadow-md transition-shadow">
                                     <div className="flex items-center gap-4 min-w-0">
@@ -764,21 +856,27 @@ export default function StudentPortal() {
                                         <style.icon size={20} />
                                       </div>
                                       <div className="min-w-0">
-                                        <h4 className="font-bold text-stone-850 text-sm truncate">{mat.title}</h4>
+                                        <h4 className="font-bold text-stone-800 text-sm truncate">{mat.title}</h4>
                                         <p className="text-[10px] text-stone-400 font-bold mt-0.5">
                                           {isRTL ? "تم الرفع بتاريخ: " : "Uploaded: "}
                                           <span className="num-en">{mat.created_date ? new Date(mat.created_date).toLocaleDateString(isRTL ? "ar-EG" : "en-US") : ""}</span>
                                         </p>
                                       </div>
                                     </div>
-                                    <a 
-                                      href={resolveFileUrl(mat.file_url) || "#"} 
-                                      target="_blank" 
-                                      rel="noopener noreferrer"
-                                      className={`${btnOutline} h-9 px-4 rounded-xl text-xs gap-1.5`}
-                                    >
-                                      {isRTL ? "عرض الملف 📥" : "View File 📥"}
-                                    </a>
+                                    {materialUrl ? (
+                                      <a 
+                                        href={materialUrl} 
+                                        target="_blank" 
+                                        rel="noopener noreferrer"
+                                        className={`${btnOutline} h-9 px-4 rounded-xl text-xs gap-1.5`}
+                                      >
+                                        {isRTL ? "عرض الملف 📥" : "View File 📥"}
+                                      </a>
+                                    ) : (
+                                      <span className={`${btnOutline} h-9 px-4 rounded-xl text-xs gap-1.5 opacity-50 pointer-events-none`}>
+                                        {isRTL ? "لا ملف" : "No file"}
+                                      </span>
+                                    )}
                                   </Card>
                                 );
                               })}
@@ -802,7 +900,7 @@ export default function StudentPortal() {
                                       <FileText size={20} />
                                     </div>
                                     <div>
-                                      <h5 className="font-bold text-stone-850 text-sm">{task.title}</h5>
+                                      <h5 className="font-bold text-stone-800 text-sm">{task.title}</h5>
                                       <p className="text-[10px] text-rose-500 font-bold mt-0.5 flex items-center gap-1">
                                         <Clock size={10} /> {isRTL ? "تاريخ التسليم:" : "Due Date:"} <span className="num-en">{task.due_date}</span>
                                       </p>
@@ -823,8 +921,8 @@ export default function StudentPortal() {
                             </h4>
                             
                             {(() => {
-                              const savedSubmissions = localStorage.getItem("edu_submissions") ? JSON.parse(localStorage.getItem("edu_submissions")) : {};
-                              const studentIdVal = localStorage.getItem("portal_user_id") || "STU-882";
+                              const savedSubmissions = readStoredObject("edu_submissions");
+                              const studentIdVal = localStorage.getItem("portal_user_id") || FALLBACK_STUDENT_ID;
                               const totalSubjHomeworkCount = subjectLocalStorageAsms.length;
                               const completedSubjCount = subjectLocalStorageAsms.filter(task => {
                                 const asmSubs = savedSubmissions[task.id] || [];
@@ -839,7 +937,7 @@ export default function StudentPortal() {
                                       <h5 className="text-xs font-bold text-teal-800">{isRTL ? "معدل إنجاز الواجبات التفاعلية للمادة" : "Subject Homework Progress"}</h5>
                                       <p className="text-[10px] text-stone-500 mt-0.5">{isRTL ? `تم تسليم ${completedSubjCount} من أصل ${totalSubjHomeworkCount} واجب` : `Submitted ${completedSubjCount} of ${totalSubjHomeworkCount} homeworks`}</p>
                                     </div>
-                                    <span className="text-sm font-black text-teal-650 num-en">{subjProgressPct}%</span>
+                                    <span className="text-sm font-black text-teal-600 num-en">{subjProgressPct}%</span>
                                   </div>
                                   <div className="h-2 bg-stone-200/60 rounded-full overflow-hidden">
                                     <div className="h-full bg-teal-600 rounded-full transition-all duration-500" style={{ width: `${subjProgressPct}%` }} />
@@ -855,10 +953,9 @@ export default function StudentPortal() {
                               </Card>
                             ) : (
                               subjectLocalStorageAsms.map(task => {
-                                const savedSubmissions = localStorage.getItem("edu_submissions");
-                                const submissions = savedSubmissions ? JSON.parse(savedSubmissions) : {};
+                                const submissions = readStoredObject("edu_submissions");
                                 const asmSubs = submissions[task.id] || [];
-                                const studentIdVal = localStorage.getItem("portal_user_id") || "STU-882";
+                                const studentIdVal = localStorage.getItem("portal_user_id") || FALLBACK_STUDENT_ID;
                                 const isDone = asmSubs.some(s => s.studentId === studentIdVal);
                                 const submission = asmSubs.find(s => s.studentId === studentIdVal);
 
@@ -869,7 +966,7 @@ export default function StudentPortal() {
                                         <FileText size={20} />
                                       </div>
                                       <div>
-                                        <h5 className="font-bold text-stone-850 text-sm">{task.title}</h5>
+                                        <h5 className="font-bold text-stone-800 text-sm">{task.title}</h5>
                                         <p className="text-[10px] text-rose-500 font-bold mt-0.5 flex items-center gap-1">
                                           <Clock size={10} /> {isRTL ? "تاريخ التسليم:" : "Due Date:"} <span className="num-en">{task.dueDate}</span>
                                           {isDone && (
@@ -917,7 +1014,7 @@ export default function StudentPortal() {
                                   <Card key={g.id} className="p-5 bg-white border-none shadow-sm rounded-2xl">
                                     <div className="flex items-center justify-between mb-3">
                                       <div>
-                                        <h5 className="font-serif font-black text-stone-850 text-sm">{g.subject_name}</h5>
+                                        <h5 className="font-serif font-black text-stone-800 text-sm">{g.subject_name}</h5>
                                         <p className="text-[10px] text-stone-400 font-bold mt-0.5 uppercase tracking-wide">{g.term}</p>
                                       </div>
                                       <div className="text-right">
@@ -1112,7 +1209,7 @@ export default function StudentPortal() {
                         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 pt-2">
                           {gradeTextbooks.map((book) => {
                             const rawUrl = book.file_url || book.external_url;
-                            const bookUrl = formatDrivePreviewUrl(rawUrl) || resolveFileUrl(rawUrl);
+                            const bookUrl = buildFilePreviewUrl(rawUrl);
                             const coverImg = book.cover_image_url || book.thumbnail_url;
                             return (
                               <Card
@@ -1229,7 +1326,7 @@ export default function StudentPortal() {
                                 <p className="text-stone-400 font-bold uppercase tracking-wider text-[9px]">
                                   {isRTL ? "معلم المادة" : "Teacher"}
                                 </p>
-                                <p className="text-stone-750 font-bold mt-0.5">
+                                <p className="text-stone-700 font-bold mt-0.5">
                                   {subject.teacher_name || (isRTL ? "غير محدد" : "Not Assigned")}
                                 </p>
                               </div>
@@ -1318,8 +1415,8 @@ export default function StudentPortal() {
               
               {(() => {
                 const totalHomeworkCount = assignments.length;
-                const savedSubmissions = localStorage.getItem("edu_submissions") ? JSON.parse(localStorage.getItem("edu_submissions")) : {};
-                const studentIdVal = localStorage.getItem("portal_user_id") || "STU-882";
+                const savedSubmissions = readStoredObject("edu_submissions");
+                const studentIdVal = localStorage.getItem("portal_user_id") || FALLBACK_STUDENT_ID;
                 const completedCount = assignments.filter(task => {
                   const asmSubs = savedSubmissions[task.id] || [];
                   return asmSubs.some(s => s.studentId === studentIdVal);
@@ -1333,7 +1430,7 @@ export default function StudentPortal() {
                         <h4 className="text-sm font-bold text-teal-950">{isRTL ? "معدل إنجاز الواجبات العام" : "General Homework Completion"}</h4>
                         <p className="text-xs text-stone-500 mt-0.5">{isRTL ? `لقد أنجزت ${completedCount} واجب من أصل ${totalHomeworkCount}` : `You completed ${completedCount} out of ${totalHomeworkCount} assignments`}</p>
                       </div>
-                      <span className="text-lg font-black text-teal-650 num-en">{progressPct}%</span>
+                      <span className="text-lg font-black text-teal-600 num-en">{progressPct}%</span>
                     </div>
                     <div className="h-3 bg-stone-200/60 rounded-full overflow-hidden">
                       <div className="h-full bg-teal-600 rounded-full transition-all duration-500" style={{ width: `${progressPct}%` }} />
@@ -1357,10 +1454,9 @@ export default function StudentPortal() {
                     };
                     const theme = colors[task.subject] || { color: "text-indigo-500", bg: "bg-indigo-50" };
                     
-                    const savedSubmissions = localStorage.getItem("edu_submissions");
-                    const submissions = savedSubmissions ? JSON.parse(savedSubmissions) : {};
+                    const submissions = readStoredObject("edu_submissions");
                     const asmSubs = submissions[task.id] || [];
-                    const studentId = localStorage.getItem("portal_user_id") || "STU-882";
+                    const studentId = localStorage.getItem("portal_user_id") || FALLBACK_STUDENT_ID;
                     const isDone = asmSubs.some(s => s.studentId === studentId);
                     const submission = asmSubs.find(s => s.studentId === studentId);
 
@@ -1443,22 +1539,19 @@ export default function StudentPortal() {
                 <Card className="p-6 bg-white border-none shadow-sm rounded-3xl text-center">
                   <span className="text-[10px] font-bold text-stone-400 uppercase tracking-widest">{isRTL ? "نسبة الحضور العام" : "Attendance Rate"}</span>
                   <p className="text-3xl font-black text-emerald-600 mt-2 num-en">
-                    {attendanceLogs.length > 0 
-                      ? `${Math.min(100, Math.round((attendanceLogs.filter(l => l.status === "present").length / attendanceLogs.length) * 100))}%`
-                      : "100%"
-                    }
+                    {attendanceRate === null ? "—" : `${attendanceRate}%`}
                   </p>
                 </Card>
                 <Card className="p-6 bg-white border-none shadow-sm rounded-3xl text-center">
                   <span className="text-[10px] font-bold text-stone-400 uppercase tracking-widest">{isRTL ? "أيام الحضور" : "Days Present"}</span>
                   <p className="text-3xl font-black text-blue-600 mt-2 num-en">
-                    {attendanceLogs.filter(l => l.status === "present").length}
+                    {attendancePresentDays}
                   </p>
                 </Card>
                 <Card className="p-6 bg-white border-none shadow-sm rounded-3xl text-center">
                   <span className="text-[10px] font-bold text-stone-400 uppercase tracking-widest">{isRTL ? "أيام الغياب" : "Days Absent"}</span>
                   <p className="text-3xl font-black text-rose-500 mt-2 num-en">
-                    {attendanceLogs.filter(l => l.status === "absent").length}
+                    {attendanceAbsentDays}
                   </p>
                 </Card>
               </div>
@@ -1484,7 +1577,7 @@ export default function StudentPortal() {
                             <ClipboardCheck size={20} />
                           </div>
                           <div>
-                            <h4 className="text-sm font-bold text-stone-850">
+                            <h4 className="text-sm font-bold text-stone-800">
                               {log.type === "gate_in" ? (isRTL ? "دخول بوابة المدرسة" : "Gate IN") :
                                log.type === "gate_out" ? (isRTL ? "خروج من المدرسة" : "Gate OUT") :
                                log.type === "bus_in" ? (isRTL ? "صعود الحافلة" : "Bus Boarded") :
@@ -1497,7 +1590,7 @@ export default function StudentPortal() {
 
                         <div className="text-end">
                           <p className="text-xs font-black text-stone-800 num-en">{log.date}</p>
-                          <p className="text-[10px] font-bold text-stone-450 mt-0.5 num-en">{log.time}</p>
+                          <p className="text-[10px] font-bold text-stone-500 mt-0.5 num-en">{log.time}</p>
                         </div>
                       </div>
                     ))
@@ -1559,7 +1652,7 @@ export default function StudentPortal() {
                           )}
                           {book.file_url ? (
                             <a
-                              href={formatDrivePreviewUrl(book.file_url) || resolveFileUrl(book.file_url)}
+                              href={buildFilePreviewUrl(book.file_url)}
                               target="_blank"
                               rel="noopener noreferrer"
                               className="mt-auto h-10 px-4 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold flex items-center justify-center gap-2"
@@ -1908,7 +2001,7 @@ export default function StudentPortal() {
                         href={formatMeetingUrl(session.meeting_url || session.meet_link) || `/virtual-classroom/${session.id}`}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-white text-emerald-850 hover:bg-emerald-50 font-black text-xs shadow-lg transition-all active:scale-95 cursor-pointer shrink-0"
+                        className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-white text-emerald-800 hover:bg-emerald-50 font-black text-xs shadow-lg transition-all active:scale-95 cursor-pointer shrink-0"
                       >
                         <Video size={16} className="text-emerald-700" />
                         <span>{isRTL ? "انضم إلى الحصة الآن" : "Join Live Class Now"}</span>
@@ -1987,7 +2080,7 @@ export default function StudentPortal() {
             className="w-full text-start"
             aria-label={isRTL ? "عرض سجل الحضور والغياب" : "View attendance log"}
           >
-            <Card className="relative overflow-hidden bg-gradient-to-br from-teal-900 via-stone-850 to-emerald-950 text-white rounded-[32px] shadow-xl border-none p-6 flex flex-col justify-between h-full min-h-[140px] group cursor-pointer hover:shadow-2xl transition-shadow">
+            <Card className="relative overflow-hidden bg-gradient-to-br from-teal-900 via-stone-800 to-emerald-950 text-white rounded-[32px] shadow-xl border-none p-6 flex flex-col justify-between h-full min-h-[140px] group cursor-pointer hover:shadow-2xl transition-shadow">
               <div className="absolute inset-0 opacity-10 pointer-events-none" style={{ backgroundImage: 'radial-gradient(circle at 2px 2px, white 1px, transparent 0)', backgroundSize: '24px 24px' }} />
               <div className="absolute -top-24 -right-24 w-64 h-64 bg-emerald-500/20 rounded-full blur-[80px]" />
               
@@ -2038,8 +2131,8 @@ export default function StudentPortal() {
           <div className="absolute -bottom-24 -right-24 w-64 h-64 bg-rose-50 rounded-full blur-3xl pointer-events-none" />
 
           {(() => {
-            const savedSubmissions = localStorage.getItem("edu_submissions") ? JSON.parse(localStorage.getItem("edu_submissions")) : {};
-            const studentIdVal = localStorage.getItem("portal_user_id") || "STU-882";
+            const savedSubmissions = readStoredObject("edu_submissions");
+            const studentIdVal = localStorage.getItem("portal_user_id") || FALLBACK_STUDENT_ID;
             const isSubmitted = (task) => (savedSubmissions[task.id] || []).some(s => s.studentId === studentIdVal);
             const pendingAssignments = assignments.filter(task => !isSubmitted(task));
             const completedCount = assignments.length - pendingAssignments.length;
@@ -2199,7 +2292,7 @@ export default function StudentPortal() {
                   >
                     <Card className={`p-6 border-none shadow-sm hover:shadow-xl transition-all duration-500 rounded-[32px] flex items-center justify-between ${isActive ? 'ring-4 ring-teal-500/10' : ''}`}>
                       <div className="flex items-center gap-6">
-                        <div className={`h-14 w-14 rounded-2xl ${isActive ? 'bg-teal-50 text-teal-600 shadow-lg' : 'bg-stone-50 text-stone-450'} flex flex-col items-center justify-center`}>
+                        <div className={`h-14 w-14 rounded-2xl ${isActive ? 'bg-teal-50 text-teal-600 shadow-lg' : 'bg-stone-50 text-stone-500'} flex flex-col items-center justify-center`}>
                           <Clock size={24} />
                         </div>
                         <div>
@@ -2235,8 +2328,8 @@ export default function StudentPortal() {
           {/* Quick Learning Path */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mt-12">
             {(() => {
-              const savedSubmissions = localStorage.getItem("edu_submissions") ? JSON.parse(localStorage.getItem("edu_submissions")) : {};
-              const studentIdVal = localStorage.getItem("portal_user_id") || "STU-882";
+              const savedSubmissions = readStoredObject("edu_submissions");
+              const studentIdVal = localStorage.getItem("portal_user_id") || FALLBACK_STUDENT_ID;
               const unsolvedCount = assignments.filter(task => {
                 const asmSubs = savedSubmissions[task.id] || [];
                 return !asmSubs.some(s => s.studentId === studentIdVal);
@@ -2302,12 +2395,12 @@ export default function StudentPortal() {
             </div>
 
             <div className="space-y-6">
-              {materials.length === 0 ? (
+              {sidebarMaterials.length === 0 ? (
                 <p className="text-center py-6 text-stone-400 text-xs font-semibold">
                   {isRTL ? "لا توجد مواد دراسية متاحة حالياً." : "No study materials available yet."}
                 </p>
               ) : (
-                materials.map((m, i) => (
+                sidebarMaterials.map((m, i) => (
                   <div
                     key={m.id || i}
                     onClick={() => openStudyMaterial(m)}
@@ -2432,9 +2525,16 @@ export default function StudentPortal() {
               </DialogHeader>
 
               <div className="space-y-6 mt-4">
-                {selectedAsm.questions.map((q, idx) => (
+                {getAssignmentQuestions(selectedAsm).length === 0 ? (
+                  <Card className="p-8 text-center bg-stone-50 border border-dashed border-stone-200 rounded-2xl">
+                    <FileText size={32} className="mx-auto mb-3 text-stone-300" />
+                    <p className="text-sm font-bold text-stone-500">
+                      {isRTL ? "هذا الواجب لا يحتوي على أسئلة." : "This assignment has no questions."}
+                    </p>
+                  </Card>
+                ) : getAssignmentQuestions(selectedAsm).map((q, idx) => (
                   <Card key={q.id} className="p-6 bg-stone-50/50 border-none rounded-2xl space-y-3">
-                    <Label className="font-bold text-stone-850 text-sm flex gap-1.5 justify-start">
+                    <Label className="font-bold text-stone-800 text-sm flex gap-1.5 justify-start">
                       <span>{idx + 1}.</span>
                       <span>{q.text}</span>
                       <span className="text-[10px] font-bold text-teal-600">({q.points} {isRTL ? "نقاط" : "pts"})</span>
@@ -2443,7 +2543,7 @@ export default function StudentPortal() {
                     {/* MCQ Option */}
                     {q.type === "mcq" && (
                       <div className="grid grid-cols-1 gap-2 pt-2">
-                        {q.options.map((opt, oIdx) => (
+                        {(Array.isArray(q.options) ? q.options : []).map((opt, oIdx) => (
                           <label htmlFor="field-studentportal-input-2" key={oIdx} className={`flex items-center gap-3 p-2 rounded-lg transition-colors border border-transparent ${isViewOnly ? 'opacity-70' : 'cursor-pointer hover:bg-white hover:border-stone-100'}`}>
                             <input id="field-studentportal-input-2" aria-label="input 2" 
                               type="radio" 
@@ -2463,7 +2563,7 @@ export default function StudentPortal() {
                     {/* Checkbox Option */}
                     {q.type === "checkbox" && (
                       <div className="grid grid-cols-1 gap-2 pt-2">
-                        {q.options.map((opt, oIdx) => (
+                        {(Array.isArray(q.options) ? q.options : []).map((opt, oIdx) => (
                           <label htmlFor="field-studentportal-input-1" key={oIdx} className={`flex items-center gap-3 p-2 rounded-lg transition-colors border border-transparent ${isViewOnly ? 'opacity-70' : 'cursor-pointer hover:bg-white hover:border-stone-100'}`}>
                             <input id="field-studentportal-input-1" name="input_1" aria-label="input 1" 
                               type="checkbox"
@@ -2484,7 +2584,7 @@ export default function StudentPortal() {
                         value={answers[q.id] || ""}
                         onChange={e => !isViewOnly && setAnswers(prev => ({ ...prev, [q.id]: e.target.value }))}
                         disabled={isViewOnly}
-                        className="h-10 rounded-xl border-stone-250 font-semibold focus-visible:ring-teal-200 bg-white disabled:opacity-70"
+                        className="h-10 rounded-xl border-stone-200 font-semibold focus-visible:ring-teal-200 bg-white disabled:opacity-70"
                         placeholder={isRTL ? "اكتب إجابتك القصيرة هنا..." : "Enter your short answer here..."}
                       />
                     )}
@@ -2496,7 +2596,7 @@ export default function StudentPortal() {
                         onChange={e => !isViewOnly && setAnswers(prev => ({ ...prev, [q.id]: e.target.value }))}
                         disabled={isViewOnly}
                         rows={3}
-                        className="rounded-xl border-stone-250 font-semibold focus-visible:ring-teal-200 bg-white disabled:opacity-70"
+                        className="rounded-xl border-stone-200 font-semibold focus-visible:ring-teal-200 bg-white disabled:opacity-70"
                         placeholder={isRTL ? "اكتب إجابتك بالتفصيل هنا..." : "Write your essay answer in detail here..."}
                       />
                     )}
@@ -2504,7 +2604,7 @@ export default function StudentPortal() {
                 ))}
               </div>
 
-              {!isViewOnly && (
+              {!isViewOnly && getAssignmentQuestions(selectedAsm).length > 0 && (
                 <button 
                   onClick={handleSubmitAnswers}
                   disabled={isSubmitting}
