@@ -2325,64 +2325,11 @@ export default function StudentPortal() {
             })()}
           </div>
 
-          {/* Quick Learning Path */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mt-12">
-            {(() => {
-              const savedSubmissions = readStoredObject("edu_submissions");
-              const studentIdVal = localStorage.getItem("portal_user_id") || FALLBACK_STUDENT_ID;
-              const unsolvedCount = assignments.filter(task => {
-                const asmSubs = savedSubmissions[task.id] || [];
-                return !asmSubs.some(s => s.studentId === studentIdVal);
-              }).length;
-
-              return (
-                <Card 
-                  onClick={() => window.location.href = "/student-portal?view=homework"}
-                  className="p-8 border-none shadow-sm bg-gradient-to-br from-rose-500 to-rose-600 text-white rounded-[40px] relative overflow-hidden group cursor-pointer"
-                >
-                  <div className="relative z-10">
-                    <div className="flex justify-between items-start">
-                      <FileText className="mb-4 text-rose-200" size={32} />
-                      {unsolvedCount > 0 && (
-                        <Badge className="bg-white text-rose-600 border-none rounded-full px-3 py-1 font-black text-xs animate-bounce shadow-md">
-                          {isRTL ? `${unsolvedCount} جديد` : `${unsolvedCount} New`}
-                        </Badge>
-                      )}
-                    </div>
-                    <h4 className="text-2xl font-serif font-bold mb-2">{isRTL ? "الواجبات المنزلية" : "Homework"}</h4>
-                    <p className="text-rose-100/70 text-sm mb-6">{isRTL ? "تصفح وحل الواجبات والاختبارات المنزلية المرسلة من المعلمين." : "Browse and solve learning assignments assigned by your teachers."}</p>
-                    <div className="flex items-center justify-between">
-                      <span className="text-[10px] font-black uppercase tracking-widest text-rose-200">{isRTL ? "انقر للمتابعة" : "Click to continue"}</span>
-                      <div className="h-10 w-10 rounded-full bg-white/20 flex items-center justify-center group-hover:scale-125 transition-transform">
-                        <ArrowUpRight size={20} />
-                      </div>
-                    </div>
-                  </div>
-                  <div className="absolute -bottom-10 -right-10 w-40 h-40 bg-white/5 rounded-full blur-2xl" />
-                </Card>
-              );
-            })()}
-
-            <Card className="p-8 border-none shadow-sm bg-gradient-to-br from-amber-500 to-amber-600 text-white rounded-[40px] relative overflow-hidden group cursor-pointer">
-              <div className="relative z-10">
-                <Award className="mb-4 text-amber-200" size={32} />
-                <h4 className="text-2xl font-serif font-bold mb-2">{isRTL ? "الإنجازات القادمة" : "Upcoming Badges"}</h4>
-                <p className="text-amber-100/70 text-sm mb-6">{isRTL ? "أكمل ٣ دروس أخرى للحصول على وسام 'الباحث العلمي'." : "Complete 3 more lessons to get 'Scientific Researcher' badge."}</p>
-                <div className="flex items-center justify-between">
-                  <Progress value={75} className="h-2 w-32 bg-white/20" />
-                  <div className="h-10 w-10 rounded-full bg-white/20 flex items-center justify-center group-hover:scale-125 transition-transform">
-                    <Sparkles size={20} />
-                  </div>
-                </div>
-              </div>
-              <div className="absolute -bottom-10 -right-10 w-40 h-40 bg-white/5 rounded-full blur-2xl" />
-            </Card>
-          </div>
         </section>
 
         {/* Sidebar - Materials & Activity */}
         <aside className="lg:col-span-4 space-y-8">
-          <Card className="p-8 border-none shadow-sm bg-white rounded-[40px]">
+          <Card className="p-8 h-full flex flex-col border-none shadow-sm bg-white rounded-[40px]">
             <div className="flex items-center justify-between mb-8">
               <h4 className="font-bold text-stone-900">{isRTL ? "المواد الدراسية" : "Study Materials"}</h4>
               <button
@@ -2427,40 +2374,95 @@ export default function StudentPortal() {
             </div>
           </Card>
 
-          <Card className="p-8 border-none shadow-sm bg-stone-900 text-white rounded-[40px] relative overflow-hidden">
-            <div className="relative z-10 text-center">
-              <div className="h-20 w-20 rounded-full bg-white/10 mx-auto flex items-center justify-center mb-6">
-                <Trophy size={40} className="text-yellow-400" />
-              </div>
-              <h4 className="text-xl font-serif font-bold mb-2">{isRTL ? "هل أنت جاهز للاختبار؟" : "Ready for the Quiz?"}</h4>
-              <p className="text-stone-400 text-xs mb-8">
-                {isHomeworkLoading
-                  ? (isRTL ? "جارٍ تحميل اختباراتك..." : "Loading your quizzes...")
-                  : scienceExam
-                    ? `${scienceExam.title}${scienceExam.subject ? ` • ${scienceExam.subject}` : ""}${scienceExam.total_points ? ` • ${scienceExam.total_points} ${isRTL ? "درجة" : "pts"}` : ""}`
-                    : (isRTL ? "اختبر معلوماتك اليوم واربح نقاطاً إضافية!" : "Test your knowledge today and win extra points!")}
-              </p>
-              {scienceExam?.is_submitted && (
-                <p className="text-[11px] font-bold text-emerald-300 mb-4">
-                  {isRTL
-                    ? `تم التسليم • الدرجة: ${scienceExam.submission?.score ?? "بانتظار التصحيح"}`
-                    : `Submitted • Score: ${scienceExam.submission?.score ?? "pending grading"}`}
-                </p>
-              )}
-              <button
-                onClick={startReadyQuiz}
-                disabled={isHomeworkLoading}
-                className="w-full bg-white text-stone-900 hover:bg-stone-100 rounded-2xl h-12 font-bold shadow-xl cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
-              >
-                {scienceExam?.is_submitted
-                  ? (isRTL ? "عرض حالة الاختبار" : "View Quiz Result")
-                  : (isRTL ? "ابدأ الآن" : "Start Now")}
-              </button>
-            </div>
-            {/* Decorative pattern */}
-            <div className="absolute top-0 left-0 w-full h-full opacity-5 pointer-events-none" style={{ backgroundImage: 'radial-gradient(circle at 1px 1px, white 1px, transparent 0)', backgroundSize: '20px 20px' }} />
-          </Card>
         </aside>
+      </div>
+
+      {/* Action cards — one aligned row so all three share the same top and height */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mt-8 items-stretch">
+        {(() => {
+          const savedSubmissions = readStoredObject("edu_submissions");
+          const studentIdVal = localStorage.getItem("portal_user_id") || FALLBACK_STUDENT_ID;
+          const unsolvedCount = assignments.filter(task => {
+            const asmSubs = savedSubmissions[task.id] || [];
+            return !asmSubs.some(s => s.studentId === studentIdVal);
+          }).length;
+
+          return (
+            <Card
+              onClick={() => window.location.href = "/student-portal?view=homework"}
+              className="p-8 h-full flex flex-col border-none shadow-sm bg-gradient-to-br from-rose-500 to-rose-600 text-white rounded-[40px] relative overflow-hidden group cursor-pointer"
+            >
+              <div className="relative z-10 flex flex-col h-full">
+                <div className="flex justify-between items-start">
+                  <FileText className="mb-4 text-rose-200" size={32} />
+                  {unsolvedCount > 0 && (
+                    <Badge className="bg-white text-rose-600 border-none rounded-full px-3 py-1 font-black text-xs animate-bounce shadow-md">
+                      {isRTL ? `${unsolvedCount} جديد` : `${unsolvedCount} New`}
+                    </Badge>
+                  )}
+                </div>
+                <h4 className="text-2xl font-serif font-bold mb-2">{isRTL ? "الواجبات المنزلية" : "Homework"}</h4>
+                <p className="text-rose-100/70 text-sm mb-6">{isRTL ? "تصفح وحل الواجبات والاختبارات المنزلية المرسلة من المعلمين." : "Browse and solve learning assignments assigned by your teachers."}</p>
+                <div className="mt-auto flex items-center justify-between">
+                  <span className="text-[10px] font-black uppercase tracking-widest text-rose-200">{isRTL ? "انقر للمتابعة" : "Click to continue"}</span>
+                  <div className="h-10 w-10 rounded-full bg-white/20 flex items-center justify-center group-hover:scale-125 transition-transform">
+                    <ArrowUpRight size={20} />
+                  </div>
+                </div>
+              </div>
+              <div className="absolute -bottom-10 -right-10 w-40 h-40 bg-white/5 rounded-full blur-2xl" />
+            </Card>
+          );
+        })()}
+
+        <Card className="p-8 h-full flex flex-col border-none shadow-sm bg-gradient-to-br from-amber-500 to-amber-600 text-white rounded-[40px] relative overflow-hidden group cursor-pointer">
+          <div className="relative z-10 flex flex-col h-full">
+            <Award className="mb-4 text-amber-200" size={32} />
+            <h4 className="text-2xl font-serif font-bold mb-2">{isRTL ? "الإنجازات القادمة" : "Upcoming Badges"}</h4>
+            <p className="text-amber-100/70 text-sm mb-6">{isRTL ? "أكمل ٣ دروس أخرى للحصول على وسام 'الباحث العلمي'." : "Complete 3 more lessons to get 'Scientific Researcher' badge."}</p>
+            <div className="mt-auto flex items-center justify-between">
+              <Progress value={75} className="h-2 w-32 bg-white/20" />
+              <div className="h-10 w-10 rounded-full bg-white/20 flex items-center justify-center group-hover:scale-125 transition-transform">
+                <Sparkles size={20} />
+              </div>
+            </div>
+          </div>
+          <div className="absolute -bottom-10 -right-10 w-40 h-40 bg-white/5 rounded-full blur-2xl" />
+        </Card>
+
+        <Card className="p-8 h-full flex flex-col border-none shadow-sm bg-stone-900 text-white rounded-[40px] relative overflow-hidden">
+          <div className="relative z-10 flex flex-col h-full text-center">
+            <div className="h-20 w-20 rounded-full bg-white/10 mx-auto flex items-center justify-center mb-6">
+              <Trophy size={40} className="text-yellow-400" />
+            </div>
+            <h4 className="text-xl font-serif font-bold mb-2">{isRTL ? "هل أنت جاهز للاختبار؟" : "Ready for the Quiz?"}</h4>
+            <p className="text-stone-400 text-xs mb-8">
+              {isHomeworkLoading
+                ? (isRTL ? "جارٍ تحميل اختباراتك..." : "Loading your quizzes...")
+                : scienceExam
+                  ? `${scienceExam.title}${scienceExam.subject ? ` • ${scienceExam.subject}` : ""}${scienceExam.total_points ? ` • ${scienceExam.total_points} ${isRTL ? "درجة" : "pts"}` : ""}`
+                  : (isRTL ? "اختبر معلوماتك اليوم واربح نقاطاً إضافية!" : "Test your knowledge today and win extra points!")}
+            </p>
+            {scienceExam?.is_submitted && (
+              <p className="text-[11px] font-bold text-emerald-300 mb-4">
+                {isRTL
+                  ? `تم التسليم • الدرجة: ${scienceExam.submission?.score ?? "بانتظار التصحيح"}`
+                  : `Submitted • Score: ${scienceExam.submission?.score ?? "pending grading"}`}
+              </p>
+            )}
+            <button
+              onClick={startReadyQuiz}
+              disabled={isHomeworkLoading}
+              className="mt-auto w-full bg-white text-stone-900 hover:bg-stone-100 rounded-2xl h-12 font-bold shadow-xl cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+            >
+              {scienceExam?.is_submitted
+                ? (isRTL ? "عرض حالة الاختبار" : "View Quiz Result")
+                : (isRTL ? "ابدأ الآن" : "Start Now")}
+            </button>
+          </div>
+          {/* Decorative pattern */}
+          <div className="absolute top-0 left-0 w-full h-full opacity-5 pointer-events-none" style={{ backgroundImage: 'radial-gradient(circle at 1px 1px, white 1px, transparent 0)', backgroundSize: '20px 20px' }} />
+        </Card>
       </div>
             </>
           )}
