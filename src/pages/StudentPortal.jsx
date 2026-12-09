@@ -2378,7 +2378,7 @@ export default function StudentPortal() {
       </div>
 
       {/* Action cards — one aligned row so all three share the same top and height */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mt-8 items-stretch">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mt-8 items-stretch">
         {(() => {
           const savedSubmissions = readStoredObject("edu_submissions");
           const studentIdVal = localStorage.getItem("portal_user_id") || FALLBACK_STUDENT_ID;
