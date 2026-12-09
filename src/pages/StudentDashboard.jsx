@@ -11,8 +11,9 @@ import {
 import { useAuth } from "@/lib/AuthContext";
 import { entities } from "@/api/dbClient";
 import SupportWidget from "@/components/shared/SupportWidget";
-import { formatMeetingUrl, getMeetingPlatform } from "@/utils/meetingHelper";
+import { formatMeetingUrl } from "@/utils/meetingHelper";
 import { useStudentDashboard, studentApiFetch } from "@/hooks/useStudentDashboard";
+import ExamRunner from "@/components/student/ExamRunner";
 
 /* ---------- small UI helpers ---------- */
 function Skeleton({ className = "" }) {
@@ -53,126 +54,12 @@ function Modal({ open, onClose, title, children, wide = false }) {
   );
 }
 
-/* ---------- exam runner (science exam CTA + homework) ---------- */
-function ExamRunner({ item, kind, studentName, studentId, onDone, onClose }) {
-  const questions = useMemo(() => {
-    const q = item?.questions;
-    if (Array.isArray(q)) return q;
-    if (typeof q === "string") { try { const p = JSON.parse(q); return Array.isArray(p) ? p : []; } catch { return []; } }
-    return [];
-  }, [item]);
-  const [answers, setAnswers] = useState({});
-  const [submitting, setSubmitting] = useState(false);
-
-  if (!item) return null;
-
-  const setAns = (qid, val) => setAnswers((p) => ({ ...p, [qid]: val }));
-  const toggleCheck = (qid, opt) => setAnswers((p) => {
-    const cur = p[qid] || [];
-    return { ...p, [qid]: cur.includes(opt) ? cur.filter((o) => o !== opt) : [...cur, opt] };
-  });
-
-  const handleSubmit = async () => {
-    if (questions.length === 0) { toast.error("لا توجد أسئلة في هذا الاختبار"); return; }
-    const unanswered = questions.filter((q) => {
-      const a = answers[q.id];
-      return a === undefined || a === "" || (Array.isArray(a) && a.length === 0);
-    });
-    if (unanswered.length > 0 && !confirm(`لم تجب عن ${unanswered.length} سؤال — إرسال على أي حال؟`)) return;
-    setSubmitting(true);
-    try {
-      let autoScore = 0;
-      const grades = {};
-      questions.forEach((q) => {
-        const ans = answers[q.id];
-        if (q.type === "mcq") {
-          const ok = ans === q.correctAnswer;
-          grades[q.id] = ok ? Number(q.points || 1) : 0;
-          autoScore += grades[q.id];
-        } else if (q.type === "checkbox") {
-          const correct = q.correctAnswer || [];
-          const a = ans || [];
-          const ok = correct.length === a.length && correct.every((v) => a.includes(v));
-          grades[q.id] = ok ? Number(q.points || 1) : 0;
-          autoScore += grades[q.id];
-        } else {
-          grades[q.id] = null; // needs manual grading
-        }
-      });
-      const needsManual = questions.some((q) => q.type === "short" || q.type === "paragraph");
-      await entities.TeacherSubmission.create({
-        teacher_id: item.teacher_id,
-        assignment_id: kind === "assignment" ? item.id : null,
-        exam_id: kind === "exam" ? item.id : null,
-        student_id: studentId,
-        student_name: studentName,
-        answers,
-        score: autoScore,
-        status: needsManual ? "submitted" : "graded",
-      });
-      toast.success(needsManual ? "تم تسليم الإجابات — بانتظار تصحيح المعلم" : `تم التصحيح التلقائي: درجتك ${autoScore}`);
-      onDone?.(autoScore);
-    } catch (e) {
-      toast.error(e.message || "فشل إرسال الإجابات");
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  return (
-    <div className="space-y-5">
-      <div className="bg-stone-900 text-white rounded-2xl p-5">
-        <h4 className="font-black">{item.title}</h4>
-        <p className="text-xs text-stone-300 mt-1">{item.subject} • الدرجة الكلية: <span className="num-en">{item.total_points}</span></p>
-        {item.description && <p className="text-xs text-stone-300 mt-2">{item.description}</p>}
-      </div>
-      {questions.length === 0 && <p className="text-sm text-stone-500">لا توجد أسئلة مسجلة لهذا العنصر بعد.</p>}
-      {questions.map((q, idx) => (
-        <div key={q.id || idx} className="border border-stone-200 rounded-2xl p-4 space-y-3">
-          <p className="text-sm font-bold text-stone-900">{idx + 1}. {q.text || q.question} <span className="text-[11px] text-stone-400 num-en">({q.points || 1})</span></p>
-          {(q.type === "mcq") && (q.options || []).map((opt) => (
-            <label key={opt} className="flex items-center gap-2 text-sm cursor-pointer bg-stone-50 rounded-xl px-3 py-2 hover:bg-stone-100">
-              <input type="radio" name={`q-${q.id}`} checked={answers[q.id] === opt} onChange={() => setAns(q.id, opt)} />
-              <span>{opt}</span>
-            </label>
-          ))}
-          {(q.type === "checkbox") && (q.options || []).map((opt) => (
-            <label key={opt} className="flex items-center gap-2 text-sm cursor-pointer bg-stone-50 rounded-xl px-3 py-2 hover:bg-stone-100">
-              <input type="checkbox" checked={(answers[q.id] || []).includes(opt)} onChange={(e) => toggleCheck(q.id, opt, e.target.checked)} />
-              <span>{opt}</span>
-            </label>
-          ))}
-          {(!q.type || q.type === "short" || q.type === "paragraph") && (
-            <textarea
-              value={answers[q.id] || ""}
-              onChange={(e) => setAns(q.id, e.target.value)}
-              rows={q.type === "paragraph" ? 4 : 2}
-              placeholder="اكتب إجابتك هنا..."
-              className="w-full border border-stone-200 rounded-xl px-3 py-2 text-sm outline-none focus:border-teal-500"
-            />
-          )}
-        </div>
-      ))}
-      <div className="flex gap-2">
-        <button
-          onClick={handleSubmit}
-          disabled={submitting}
-          className="flex-1 bg-stone-900 text-white rounded-2xl py-3 text-sm font-black hover:bg-black disabled:opacity-50 cursor-pointer"
-        >
-          {submitting ? "جارٍ الإرسال والتصحيح..." : "تسليم الإجابات"}
-        </button>
-        <button onClick={onClose} className="px-5 rounded-2xl border border-stone-200 text-sm font-bold hover:bg-stone-50 cursor-pointer">
-          إلغاء
-        </button>
-      </div>
-    </div>
-  );
-}
-
 /* ================= MAIN DASHBOARD ================= */
 export default function StudentDashboard() {
   const navigate = useNavigate();
   const { logout } = useAuth();
+  // لوحة الطالب عربية بالكامل — الاتجاه RTL دائماً (كان isRTL غير معرّف فيكسر الصفحة)
+  const isRTL = true;
   const [activeTab, setActiveTab] = useState("overview");
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [weekOpen, setWeekOpen] = useState(false);

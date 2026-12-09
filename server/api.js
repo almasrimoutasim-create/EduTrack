@@ -4707,6 +4707,92 @@ const rows = await dbQuery(
       }
     }
 
+    // ── POST /api/homework/submit — تسليم واجب أو اختبار (طالب) ──
+    // Identity always comes from the JWT: a student can only submit as
+    // themselves, and the score is recomputed server-side from the stored
+    // questions (the client value is ignored). Works for both school and
+    // independent students (the generic entity POST rejects independent ones
+    // because their token has no school_id).
+    if ((req.url === '/api/homework/submit' || req.url.startsWith('/api/homework/submit?')) && req.method === 'POST') {
+      res.setHeader('Content-Type', 'application/json');
+      try {
+        const auth = requireStudent(req);
+        if (auth.error) { res.statusCode = auth.status; return res.end(JSON.stringify({ error: auth.error })); }
+        const body = await parseBody(req);
+        const kind = body.kind === 'assignment' ? 'assignment' : 'exam';
+        const itemId = String(body.item_id || '').trim();
+        if (!itemId) { res.statusCode = 400; return res.end(JSON.stringify({ error: 'item_id مطلوب' })); }
+
+        const sRows = await dbQuery(`SELECT id, full_name, student_id, grade, school_id FROM students WHERE id = $1 LIMIT 1`, [auth.user.id]);
+        const st = sRows[0];
+        if (!st) { res.statusCode = 404; return res.end(JSON.stringify({ error: 'Student not found' })); }
+
+        const table = kind === 'assignment' ? 'teacher_assignments' : 'teacher_exams';
+        const itemRows = await dbQuery(
+          `SELECT id, teacher_id, subject, grade, questions, total_points FROM ${table} WHERE id = $1 AND status = 'active' LIMIT 1`,
+          [itemId]
+        );
+        const item = itemRows[0];
+        if (!item) { res.statusCode = 404; return res.end(JSON.stringify({ error: 'الواجب أو الاختبار غير موجود' })); }
+        if (item.grade && String(item.grade) !== String(st.grade || '')) {
+          res.statusCode = 403;
+          return res.end(JSON.stringify({ error: 'هذا الاختبار غير مخصص لصفك' }));
+        }
+
+        const fkColumn = kind === 'assignment' ? 'assignment_id' : 'exam_id';
+        const existing = await dbQuery(
+          `SELECT id, score, status FROM teacher_submissions WHERE student_id = $1 AND ${fkColumn} = $2 LIMIT 1`,
+          [st.id, itemId]
+        );
+        if (existing.length > 0) {
+          res.statusCode = 409;
+          return res.end(JSON.stringify({
+            error: 'تم تسليم هذا العنصر مسبقاً',
+            submission: { id: existing[0].id, score: existing[0].score, status: existing[0].status }
+          }));
+        }
+
+        let questions = item.questions || [];
+        if (typeof questions === 'string') { try { questions = JSON.parse(questions); } catch { questions = []; } }
+        if (!Array.isArray(questions)) questions = [];
+
+        const answers = body.answers && typeof body.answers === 'object' ? body.answers : {};
+        let autoScore = 0;
+        let needsManual = false;
+        for (const q of questions) {
+          const ans = answers[q.id];
+          if (q.type === 'mcq') {
+            if (ans === q.correctAnswer) autoScore += Number(q.points || 1);
+          } else if (q.type === 'checkbox') {
+            const correct = Array.isArray(q.correctAnswer) ? q.correctAnswer : [];
+            const a = Array.isArray(ans) ? ans : [];
+            if (correct.length === a.length && correct.every(v => a.includes(v))) autoScore += Number(q.points || 1);
+          } else {
+            needsManual = true;
+          }
+        }
+        if (needsManual) {
+          needsManual = true;
+        }
+        const totalPoints = Number(item.total_points) || 0;
+        const score = needsManual ? null : Math.max(0, Math.min(autoScore, totalPoints || autoScore));
+        const status = needsManual ? 'submitted' : 'graded';
+
+        const rows = await dbQuery(
+          `INSERT INTO teacher_submissions
+             (teacher_id, ${fkColumn}, student_id, student_name, school_id, answers, score, status, submitted_at)
+           VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8, CURRENT_TIMESTAMP)
+           RETURNING id, score, status, submitted_at`,
+          [item.teacher_id, itemId, st.id, st.full_name || null, st.school_id || null, JSON.stringify(answers), score, status]
+        );
+        return res.end(JSON.stringify({ success: true, submission: rows[0] }));
+      } catch (error) {
+        console.error('[homework/submit] error:', error);
+        res.statusCode = 500;
+        return res.end(JSON.stringify({ error: error.message }));
+      }
+    }
+
     // ── GET /api/teacher/school-videos — school library published by the administration ──
     // Lets a teacher browse videos published for their whole school (teacher_id IS NULL
     // or owned by another teacher of the same school). Read-only: copying into the

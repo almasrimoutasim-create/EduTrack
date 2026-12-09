@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { useSearchParams, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { entities } from "@/api/dbClient";
@@ -15,7 +15,6 @@ import {
   FileText,
   Award,
   ArrowUpRight,
-  ShoppingBag,
   Calendar,
   GraduationCap,
   MapPin,
@@ -48,6 +47,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import PageHeader from "@/components/shared/PageHeader";
 import StudentLevelsXP from "@/components/student-dashboard/StudentLevelsXP";
 import StudentRecordedVideos from "@/components/student/StudentRecordedVideos";
+import ExamRunner from "@/components/student/ExamRunner";
+import { studentApiFetch } from "@/hooks/useStudentDashboard";
 import { resolveFileUrl } from "@/lib/materialFile";
 import { formatMeetingUrl } from "@/utils/meetingHelper";
 
@@ -64,17 +65,13 @@ export default function StudentPortal() {
   const subjectIdParam = searchParams.get("subjectId");
   const [activeSubjectTab, setActiveSubjectTab] = useState("lessons"); // 'lessons' | 'assignments' | 'exams' | 'textbook'
   const [selectedBookIdx, setSelectedBookIdx] = useState(0);
+  const [readyExam, setReadyExam] = useState(null);
   // Mock student data
   const studentId = localStorage.getItem("portal_user_id") || "S-505";
   
   const { data: student = {} } = useQuery({ 
     queryKey: ["student-profile", studentId], 
     queryFn: () => entities.Student.get(studentId) 
-  });
-
-  const { data: storePurchases = [] } = useQuery({
-    queryKey: ["store-purchases", studentId],
-    queryFn: () => entities.Purchase.filter({ student_id: studentId })
   });
 
   const { data: attendanceLogs = [] } = useQuery({
@@ -91,6 +88,22 @@ export default function StudentPortal() {
     queryKey: ["student-materials"],
     queryFn: () => entities.StudyMaterial.list("-created_date", 4)
   });
+
+  // Teacher-created exams (same endpoint the student dashboard uses).
+  // Failing here must not break the portal: the quiz card falls back to an
+  // informational state instead of throwing.
+  const { data: homeworkData, isLoading: isHomeworkLoading } = useQuery({
+    queryKey: ["student-portal-homework", studentId],
+    queryFn: () => studentApiFetch("/api/homework/student"),
+    retry: false,
+    staleTime: 60_000
+  });
+
+  const scienceExam = useMemo(() => {
+    const exams = homeworkData?.exams || [];
+    const isScience = (s) => /علوم|science|فيزياء|كيمياء|أحياء/i.test(String(s || ""));
+    return exams.find((e) => isScience(e.subject)) || exams[0] || null;
+  }, [homeworkData]);
 
   const { data: studentGrades = [] } = useQuery({
     queryKey: ["student-portal-grades", student?.student_id || studentId],
@@ -297,6 +310,51 @@ export default function StudentPortal() {
       setIsViewOnly(false);
     }
     setShowFormModal(true);
+  };
+
+  const openStudyMaterial = (material) => {
+    const rawUrl = material?.file_url || material?.external_url;
+    const url = formatDrivePreviewUrl(rawUrl) || resolveFileUrl(rawUrl);
+    if (url) {
+      window.open(url, "_blank", "noopener,noreferrer");
+      return;
+    }
+    if (material?.subject_id || material?.subject_name) {
+      const subjectKey = material.subject_id || encodeURIComponent(material.subject_name);
+      navigate(`/student-portal?view=materials&subjectId=${subjectKey}`);
+      return;
+    }
+    toast.info(isRTL ? "لا يوجد محتوى مرفق بهذه المادة بعد." : "No content attached to this material yet.");
+  };
+
+  const startReadyQuiz = () => {
+    if (!scienceExam) {
+      toast.info(
+        isRTL
+          ? "لا يوجد اختبار متاح حالياً — تصفح واجباتك واختباراتك."
+          : "No quiz is available right now — browse your homework and exams."
+      );
+      navigate("/student-portal?view=homework");
+      return;
+    }
+    if (scienceExam.is_submitted) {
+      const score = scienceExam.submission?.score ?? (isRTL ? "بانتظار التصحيح" : "pending grading");
+      toast.info(
+        isRTL
+          ? `تم تسليم هذا الاختبار مسبقاً — الدرجة: ${score}`
+          : `This quiz was already submitted — score: ${score}`
+      );
+      return;
+    }
+    if (!scienceExam.teacher_id) {
+      toast.error(
+        isRTL
+          ? "تعذر فتح الاختبار: بيانات المعلم غير متوفرة."
+          : "Cannot open the quiz: teacher data is missing."
+      );
+      return;
+    }
+    setReadyExam(scienceExam);
   };
 
   const handleCheckboxChange = (qId, option, checked) => {
@@ -2213,61 +2271,42 @@ export default function StudentPortal() {
           <Card className="p-8 border-none shadow-sm bg-white rounded-[40px]">
             <div className="flex items-center justify-between mb-8">
               <h4 className="font-bold text-stone-900">{isRTL ? "المواد الدراسية" : "Study Materials"}</h4>
-              <button className="text-teal-600 hover:text-teal-700 hover:bg-teal-50 font-bold px-3 rounded-xl cursor-pointer">
+              <button
+                type="button"
+                onClick={() => navigate("/student-portal?view=materials")}
+                className="text-teal-600 hover:text-teal-700 hover:bg-teal-50 font-bold px-3 py-1 rounded-xl cursor-pointer transition-colors"
+              >
                 {isRTL ? "عرض الكل" : "View All"}
               </button>
             </div>
 
             <div className="space-y-6">
-              {materials.map((m, i) => (
-                <div key={i} className="flex gap-4 group cursor-pointer">
-                  <div className="h-12 w-12 rounded-2xl bg-stone-50 flex items-center justify-center text-stone-400 group-hover:bg-teal-50 group-hover:text-teal-600 transition-all duration-300">
-                    <FileText size={24} />
-                  </div>
-                  <div className="flex-1">
-                    <h5 className="text-sm font-bold text-stone-800 group-hover:text-teal-700 transition-colors truncate">{m.title}</h5>
-                    <p className="text-[10px] font-bold text-stone-400 uppercase tracking-widest">{m.subject_name}</p>
-                  </div>
-                  <button className={`${btnOutline} rounded-full gap-1 text-xs`}>
-                    <ChevronLeft size={14} className={isRTL ? "" : "rotate-180"} />
-                    {t("common.open", language) || "فتح"}
-                  </button>
-                </div>
-              ))}
-            </div>
-          </Card>
-          
-          {/* Recent Store Purchases */}
-          <Card className="p-8 border-none shadow-sm bg-white rounded-[40px]">
-            <div className="flex items-center justify-between mb-8">
-              <h4 className="font-bold text-stone-900 font-serif">{isRTL ? "مشتريات المتجر الأخيرة" : "Recent Purchases"}</h4>
-              <span className="text-[10px] font-bold text-stone-450 uppercase tracking-wider bg-stone-50 px-2.5 py-1 rounded-lg num-en">
-                {storePurchases.length} {isRTL ? "عمليات" : "Txns"}
-              </span>
-            </div>
-
-            <div className="space-y-6">
-              {storePurchases.length === 0 ? (
-                <div className="text-center py-6 text-stone-400 text-xs font-semibold">
-                  {isRTL ? "لا توجد مشتريات مؤخراً." : "No recent purchases found."}
-                </div>
+              {materials.length === 0 ? (
+                <p className="text-center py-6 text-stone-400 text-xs font-semibold">
+                  {isRTL ? "لا توجد مواد دراسية متاحة حالياً." : "No study materials available yet."}
+                </p>
               ) : (
-                storePurchases.slice(0, 4).map((p, i) => (
-                  <div key={p.id || i} className="flex items-center justify-between gap-4 group">
-                    <div className="flex gap-3 items-center">
-                      <div className="h-10 w-10 rounded-xl bg-teal-50 flex items-center justify-center text-teal-600 group-hover:bg-teal-100 transition-colors">
-                        <ShoppingBag size={18} />
-                      </div>
-                      <div>
-                        <h5 className="text-sm font-bold text-stone-800 leading-snug truncate max-w-[120px]">{p.item_name}</h5>
-                        <p className="text-[10px] font-bold text-stone-400 num-en">
-                          {p.created_at ? p.created_at.split('T')[0] : "—"} · {p.quantity} {isRTL ? "قطع" : "units"}
-                        </p>
-                      </div>
+                materials.map((m, i) => (
+                  <div
+                    key={m.id || i}
+                    onClick={() => openStudyMaterial(m)}
+                    className="flex items-center gap-4 group cursor-pointer"
+                  >
+                    <div className="h-12 w-12 shrink-0 rounded-2xl bg-stone-50 flex items-center justify-center text-stone-400 group-hover:bg-teal-50 group-hover:text-teal-600 transition-all duration-300">
+                      <FileText size={24} />
                     </div>
-                    <span className="text-sm font-extrabold text-stone-900 num-en">
-                      -${(parseFloat(p.total_price || p.total_amount || 0)).toFixed(2)}
-                    </span>
+                    <div className="flex-1 min-w-0">
+                      <h5 className="text-sm font-bold text-stone-800 group-hover:text-teal-700 transition-colors truncate">{m.title}</h5>
+                      <p className="text-[10px] font-bold text-stone-400 uppercase tracking-widest truncate">{m.subject_name}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={(e) => { e.stopPropagation(); openStudyMaterial(m); }}
+                      className={`${btnOutline} rounded-full gap-1 text-xs shrink-0`}
+                    >
+                      <ChevronLeft size={14} className={isRTL ? "" : "rotate-180"} />
+                      {t("common.open", language) || "فتح"}
+                    </button>
                   </div>
                 ))
               )}
@@ -2280,9 +2319,28 @@ export default function StudentPortal() {
                 <Trophy size={40} className="text-yellow-400" />
               </div>
               <h4 className="text-xl font-serif font-bold mb-2">{isRTL ? "هل أنت جاهز للاختبار؟" : "Ready for the Quiz?"}</h4>
-              <p className="text-stone-400 text-xs mb-8">{isRTL ? "اختبر معلوماتك اليوم في مادة العلوم واربح نقاط إضافية!" : "Test your knowledge today in Science and win extra points!"}</p>
-              <button className="w-full bg-white text-stone-900 hover:bg-stone-100 rounded-2xl h-12 font-bold shadow-xl cursor-pointer">
-                {isRTL ? "ابدأ الآن" : "Start Now"}
+              <p className="text-stone-400 text-xs mb-8">
+                {isHomeworkLoading
+                  ? (isRTL ? "جارٍ تحميل اختباراتك..." : "Loading your quizzes...")
+                  : scienceExam
+                    ? `${scienceExam.title}${scienceExam.subject ? ` • ${scienceExam.subject}` : ""}${scienceExam.total_points ? ` • ${scienceExam.total_points} ${isRTL ? "درجة" : "pts"}` : ""}`
+                    : (isRTL ? "اختبر معلوماتك اليوم واربح نقاطاً إضافية!" : "Test your knowledge today and win extra points!")}
+              </p>
+              {scienceExam?.is_submitted && (
+                <p className="text-[11px] font-bold text-emerald-300 mb-4">
+                  {isRTL
+                    ? `تم التسليم • الدرجة: ${scienceExam.submission?.score ?? "بانتظار التصحيح"}`
+                    : `Submitted • Score: ${scienceExam.submission?.score ?? "pending grading"}`}
+                </p>
+              )}
+              <button
+                onClick={startReadyQuiz}
+                disabled={isHomeworkLoading}
+                className="w-full bg-white text-stone-900 hover:bg-stone-100 rounded-2xl h-12 font-bold shadow-xl cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+              >
+                {scienceExam?.is_submitted
+                  ? (isRTL ? "عرض حالة الاختبار" : "View Quiz Result")
+                  : (isRTL ? "ابدأ الآن" : "Start Now")}
               </button>
             </div>
             {/* Decorative pattern */}
@@ -2294,6 +2352,31 @@ export default function StudentPortal() {
           )}
         </div>
       </main>
+
+      <Dialog open={!!readyExam} onOpenChange={(open) => { if (!open) setReadyExam(null); }}>
+        <DialogContent className="max-w-3xl max-h-[85vh] overflow-y-auto rounded-[32px] p-6" dir={isRTL ? "rtl" : "ltr"}>
+          <DialogHeader className="mb-4">
+            <DialogTitle className="font-serif font-black text-xl text-stone-900">
+              {isRTL ? "أداء الاختبار" : "Take the quiz"}
+            </DialogTitle>
+          </DialogHeader>
+          {readyExam && (
+            <ExamRunner
+              item={readyExam}
+              kind="exam"
+              studentName={student?.full_name || student?.name || ""}
+              studentId={student?.id || studentId}
+              isRTL={isRTL}
+              onClose={() => setReadyExam(null)}
+              onDone={() => {
+                setReadyExam(null);
+                queryClient.invalidateQueries({ queryKey: ["student-portal-homework", studentId] });
+                queryClient.invalidateQueries({ queryKey: ["student-profile", studentId] });
+              }}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={showScheduleModal} onOpenChange={setShowScheduleModal}>
         <DialogContent className="max-w-4xl rounded-[32px] p-6 max-h-[85vh] overflow-y-auto" dir={isRTL ? "rtl" : "ltr"}>
