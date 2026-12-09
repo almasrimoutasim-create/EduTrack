@@ -16,6 +16,7 @@ import {
   Award,
   ArrowUpRight,
   Calendar,
+  CalendarCheck,
   GraduationCap,
   MapPin,
   BookOpen,
@@ -491,6 +492,13 @@ export default function StudentPortal() {
   // Attendance XP (50 XP per present day / gate_in)
   const presentDaysCount = attendanceLogs.filter(l => l.status === "present" || l.type === "gate_in").length;
   const attendanceXP = presentDaysCount * 50;
+
+  // Attendance snapshot card (replaces the old EduWallet card)
+  const attendancePresentDays = attendanceLogs.filter(l => l.status === "present").length;
+  const attendanceAbsentDays = attendanceLogs.filter(l => l.status === "absent").length;
+  const attendanceRate = attendanceLogs.length > 0
+    ? Math.min(100, Math.round((attendancePresentDays / attendanceLogs.length) * 100))
+    : null;
 
   const totalXP = baseXP + awardsXP + homeworkXP + attendanceXP;
   const studentLevel = Math.floor(totalXP / 500) + 1;
@@ -1973,35 +1981,48 @@ export default function StudentPortal() {
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.35 }}
         >
-          <Card className="relative overflow-hidden bg-gradient-to-br from-teal-900 via-stone-850 to-emerald-950 text-white rounded-[32px] shadow-xl border-none p-6 flex flex-col justify-between h-full min-h-[140px] group">
-            <div className="absolute inset-0 opacity-10 pointer-events-none" style={{ backgroundImage: 'radial-gradient(circle at 2px 2px, white 1px, transparent 0)', backgroundSize: '24px 24px' }} />
-            <div className="absolute -top-24 -right-24 w-64 h-64 bg-emerald-500/20 rounded-full blur-[80px]" />
-            
-            <div className="relative z-10 flex justify-between items-start">
-              <div className="flex items-center gap-2">
-                <div className="h-8 w-8 rounded-lg bg-white/10 backdrop-blur-md flex items-center justify-center border border-white/10">
-                  <Star size={16} className="text-teal-300" />
+          <button
+            type="button"
+            onClick={() => navigate("/student-portal?view=attendance")}
+            className="w-full text-start"
+            aria-label={isRTL ? "عرض سجل الحضور والغياب" : "View attendance log"}
+          >
+            <Card className="relative overflow-hidden bg-gradient-to-br from-teal-900 via-stone-850 to-emerald-950 text-white rounded-[32px] shadow-xl border-none p-6 flex flex-col justify-between h-full min-h-[140px] group cursor-pointer hover:shadow-2xl transition-shadow">
+              <div className="absolute inset-0 opacity-10 pointer-events-none" style={{ backgroundImage: 'radial-gradient(circle at 2px 2px, white 1px, transparent 0)', backgroundSize: '24px 24px' }} />
+              <div className="absolute -top-24 -right-24 w-64 h-64 bg-emerald-500/20 rounded-full blur-[80px]" />
+              
+              <div className="relative z-10 flex justify-between items-start">
+                <div className="flex items-center gap-2">
+                  <div className="h-8 w-8 rounded-lg bg-white/10 backdrop-blur-md flex items-center justify-center border border-white/10">
+                    <CalendarCheck size={16} className="text-teal-300" />
+                  </div>
+                  <div>
+                    <h4 className="font-serif font-black tracking-tight text-sm">{isRTL ? "الحضور والغياب" : "Attendance"}</h4>
+                    <p className="text-[8px] font-bold text-stone-400 uppercase tracking-widest">{isRTL ? "سجل الحضور والغياب" : "Attendance Log"}</p>
+                  </div>
                 </div>
-                <div>
-                  <h4 className="font-serif font-black tracking-tight text-sm">Edu<span className="text-emerald-400">Wallet</span></h4>
-                  <p className="text-[8px] font-bold text-stone-400 uppercase tracking-widest">{isRTL ? "محفظة الطالب الرقمية" : "Digital Wallet"}</p>
-                </div>
+                <Badge className="bg-white/10 backdrop-blur-md text-white border border-white/10 rounded-lg text-[8px] font-black px-2 py-0.5 tracking-wider">
+                  {isRTL ? "السجل" : "LOG"}
+                </Badge>
               </div>
-              <Badge className="bg-white/10 backdrop-blur-md text-white border border-white/10 rounded-lg text-[8px] font-black px-2 py-0.5 tracking-wider">
-                NFC SMART CARD
-              </Badge>
-            </div>
 
-            <div className="relative z-10 my-3">
-              <p className="text-[9px] font-bold text-stone-400 uppercase tracking-widest mb-0.5">{isRTL ? "الرصيد المتاح بالشريحة" : "Smart Card Wallet Balance"}</p>
-              <p className="text-3xl font-black text-emerald-400 num-en">${(parseFloat(student.card_balance || 0)).toFixed(2)}</p>
-            </div>
+              <div className="relative z-10 my-3">
+                <p className="text-[9px] font-bold text-stone-400 uppercase tracking-widest mb-0.5">{isRTL ? "نسبة الحضور العامة" : "Overall Attendance Rate"}</p>
+                <p className="text-3xl font-black text-emerald-400 num-en">
+                  {attendanceRate === null ? "—" : `${attendanceRate}%`}
+                </p>
+              </div>
 
-            <div className="relative z-10 flex justify-between items-end">
-              <span className="text-[9px] font-bold text-stone-400 uppercase tracking-widest">{isRTL ? "البطاقة نشطة" : "Card Active"}</span>
-              <div className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-            </div>
-          </Card>
+              <div className="relative z-10 flex justify-between items-end">
+                <span className="text-[9px] font-bold text-stone-400 uppercase tracking-widest">
+                  {attendanceLogs.length === 0
+                    ? (isRTL ? "لا توجد سجلات حضور بعد" : "No attendance records yet")
+                    : (isRTL ? `حاضر ${attendancePresentDays} · غائب ${attendanceAbsentDays}` : `Present ${attendancePresentDays} · Absent ${attendanceAbsentDays}`)}
+                </span>
+                <ChevronLeft size={16} className={`text-emerald-400 group-hover:-translate-x-1 transition-transform ${isRTL ? "" : "rotate-180"}`} />
+              </div>
+            </Card>
+          </button>
         </motion.div>
       </div>
 
