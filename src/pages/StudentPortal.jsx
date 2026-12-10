@@ -97,6 +97,23 @@ const decodeUrlParam = (value) => {
   }
 };
 
+/**
+ * The syllabus is stored on the student profile as free text from the admin form
+ * ("المنهج البريطاني") or as a slug from the public registration form ("british").
+ * Anything unrecognized returns "" so we never hide the library by accident.
+ */
+const normalizeCurriculumValue = (value) => {
+  const raw = String(value || "").trim().toLowerCase();
+  if (!raw) return "";
+  if (raw === "british" || raw.includes("بريطان") || raw.includes("british")) return "british";
+  if (raw === "sudanese" || raw.includes("سودان") || raw.includes("sudan")) return "sudanese";
+  return "";
+};
+
+/** Materials saved before the curriculum split all belong to the Sudanese syllabus. */
+const materialCurriculum = (material) =>
+  String(material?.curriculum || "").trim().toLowerCase() === "british" ? "british" : "sudanese";
+
 const DAY_PRESENT_STATUSES = ["present", "late", "left"];
 
 /**
@@ -234,10 +251,23 @@ export default function StudentPortal() {
     return str;
   };
 
+  // Student's own syllabus: materials are split per curriculum, so a student
+  // registered under "British" must never see Sudanese textbooks (and vice versa).
+  // An empty/unknown value keeps the old behaviour and shows everything.
+  const studentCurriculum = normalizeCurriculumValue(student?.section);
+  const matchesStudentCurriculum = (material) =>
+    !studentCurriculum || materialCurriculum(material) === studentCurriculum;
+  const studentCurriculumLabel = studentCurriculum === "british"
+    ? (isRTL ? "المنهج البريطاني" : "British Curriculum")
+    : studentCurriculum === "sudanese"
+      ? (isRTL ? "المنهج السوداني" : "Sudanese Curriculum")
+      : "";
+
   // Sidebar study materials: only published items for this student's grade.
   const sidebarMaterials = (allStudyMaterials || [])
     .filter((m) =>
       m.is_published !== false &&
+      matchesStudentCurriculum(m) &&
       (!student?.grade || !m.grade || normalizeGradeVal(m.grade) === normalizeGradeVal(student.grade))
     )
     .slice(0, 4);
@@ -250,6 +280,7 @@ export default function StudentPortal() {
       .filter(material =>
         material.type === "textbook" &&
         material.is_published !== false &&
+        matchesStudentCurriculum(material) &&
         normalizeGradeVal(material.grade) === normalizeGradeVal(student.grade)
       )
       .map(material => ({
@@ -712,7 +743,8 @@ export default function StudentPortal() {
 
                 // Filter data
                 const subjectMaterials = allStudyMaterials.filter(m => 
-                  m.is_published !== false && (
+                  m.is_published !== false &&
+                  matchesStudentCurriculum(m) && (
                     m.subject_id === selectedSubject.id || 
                     m.subject_name?.toLowerCase() === selectedSubject.name?.toLowerCase()
                   )
@@ -743,6 +775,7 @@ export default function StudentPortal() {
                   .filter(m =>
                     m.type === 'textbook' &&
                     m.is_published !== false &&
+                    matchesStudentCurriculum(m) &&
                     (
                       (m.subject_id && m.subject_id === selectedSubject.id) ||
                       (m.subject_name && selectedSubject.name && m.subject_name.trim().toLowerCase() === selectedSubject.name.trim().toLowerCase())
@@ -1175,6 +1208,7 @@ export default function StudentPortal() {
                     const gradeTextbooks = allStudyMaterials.filter(m =>
                       m.type === 'textbook' &&
                       m.is_published !== false &&
+                      matchesStudentCurriculum(m) &&
                       student?.grade &&
                       normalizeGradeVal(m.grade) === normalizeGradeVal(student.grade)
                     );
@@ -1201,9 +1235,16 @@ export default function StudentPortal() {
                               </p>
                             </div>
                           </div>
-                          <Badge className="bg-amber-100 text-amber-800 border-none font-black text-xs px-3.5 py-1.5 rounded-xl self-start sm:self-auto">
-                            {isRTL ? `${gradeTextbooks.length} كتاب منهج` : `${gradeTextbooks.length} Textbooks`}
-                          </Badge>
+                          <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+                            {studentCurriculumLabel && (
+                              <Badge className="bg-teal-50 text-teal-700 border border-teal-200 font-black text-xs px-3 py-1.5 rounded-xl">
+                                {studentCurriculumLabel}
+                              </Badge>
+                            )}
+                            <Badge className="bg-amber-100 text-amber-800 border-none font-black text-xs px-3.5 py-1.5 rounded-xl">
+                              {isRTL ? `${gradeTextbooks.length} كتاب منهج` : `${gradeTextbooks.length} Textbooks`}
+                            </Badge>
+                          </div>
                         </div>
 
                         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 pt-2">
@@ -1290,9 +1331,17 @@ export default function StudentPortal() {
 
                   {/* Enrolled Subjects Header */}
                   <div>
-                    <h3 className="text-lg font-serif font-black text-stone-900 mb-4">
-                      {isRTL ? "المواد الدراسية المقررة" : "Enrolled Subjects"}
-                    </h3>
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+                      <h3 className="text-lg font-serif font-black text-stone-900">
+                        {isRTL ? "المواد الدراسية المقررة" : "Enrolled Subjects"}
+                      </h3>
+                      {studentCurriculumLabel && (
+                        <Badge className="bg-teal-50 text-teal-700 border border-teal-200 text-[11px] font-bold px-2.5 py-1 rounded-lg">
+                          <GraduationCap size={12} className="me-1" />
+                          {studentCurriculumLabel}
+                        </Badge>
+                      )}
+                    </div>
                     {studentSubjects.length === 0 ? (
                       <Card className="p-12 text-center bg-stone-50 border border-dashed border-stone-200 rounded-3xl">
                         <BookOpen className="h-8 w-8 text-stone-300 mx-auto mb-2" />
@@ -1609,15 +1658,22 @@ export default function StudentPortal() {
                 </button>
               </PageHeader>
               <section className="space-y-4">
-                <div className="flex items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
                   <h2 className="text-xl font-serif font-black text-stone-900">
                     {isRTL ? `كتب الصف ${student?.grade || ""}` : `Books for Grade ${student?.grade || ""}`}
                   </h2>
-                  {!isLibraryBooksLoading && !isStudyMaterialsLoading && !studyMaterialsError && (
-                    <Badge className="bg-teal-50 text-teal-700 border-none font-bold">
-                      {studentGradeBooks.length} {isRTL ? "كتاب" : "books"}
-                    </Badge>
-                  )}
+                  <div className="flex items-center gap-2">
+                    {studentCurriculumLabel && (
+                      <Badge className="bg-teal-50 text-teal-700 border border-teal-200 font-bold">
+                        {studentCurriculumLabel}
+                      </Badge>
+                    )}
+                    {!isLibraryBooksLoading && !isStudyMaterialsLoading && !studyMaterialsError && (
+                      <Badge className="bg-teal-50 text-teal-700 border-none font-bold">
+                        {studentGradeBooks.length} {isRTL ? "كتاب" : "books"}
+                      </Badge>
+                    )}
+                  </div>
                 </div>
                 {isLibraryBooksLoading || isStudyMaterialsLoading ? (
                   <p className="text-sm text-stone-500">{isRTL ? "جاري تحميل الكتب..." : "Loading books..."}</p>
