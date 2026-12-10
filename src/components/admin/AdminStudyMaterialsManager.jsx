@@ -80,26 +80,36 @@ const CURRICULA = [
 const normalizeCurriculum = (material) =>
   String(material?.curriculum || "").toLowerCase() === "british" ? "british" : "sudanese";
 
-export default function AdminStudyMaterialsManager({ isRTL = true, mode = "materials" }) {
+export default function AdminStudyMaterialsManager({ isRTL = true, mode = "materials", curriculum: controlledCurriculum, onCurriculumChange }) {
   const qc = useQueryClient();
   const isTextbooks = mode === "textbooks";
   const storageKey = `mfa-materials-curriculum-${mode}`;
   const [query, setQuery] = useState("");
   const [selectedGrade, setSelectedGrade] = useState("all");
-  const [curriculum, setCurriculumState] = useState(() => {
+  // The /materials page owns the curriculum switch (controlled mode); the
+  // per-mode local state only remains as a fallback for standalone use.
+  const isControlled = controlledCurriculum !== undefined;
+  const [internalCurriculum, setInternalCurriculumState] = useState(() => {
     try {
       return localStorage.getItem(storageKey) === "british" ? "british" : "sudanese";
     } catch {
       return "sudanese";
     }
   });
+  const curriculum = isControlled
+    ? (controlledCurriculum === "british" ? "british" : "sudanese")
+    : internalCurriculum;
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [pendingDelete, setPendingDelete] = useState(null);
   const [deleting, setDeleting] = useState(false);
 
   const setCurriculum = (value) => {
-    setCurriculumState(value);
+    if (isControlled) {
+      onCurriculumChange?.(value);
+      return;
+    }
+    setInternalCurriculumState(value);
     try {
       localStorage.setItem(storageKey, value);
     } catch {
@@ -260,7 +270,8 @@ export default function AdminStudyMaterialsManager({ isRTL = true, mode = "mater
         </button>
       </div>
 
-      {/* Curriculum switch: Sudanese / British */}
+      {/* Curriculum switch: Sudanese / British (page-level switch in /materials owns it when controlled) */}
+      {!isControlled && (
       <div className="flex flex-col sm:flex-row sm:items-center gap-3 p-3 rounded-3xl bg-white border border-stone-200 shadow-xs">
         <div className="inline-flex p-1 rounded-2xl bg-stone-100 border border-stone-200 w-fit">
           {CURRICULA.map(opt => {
@@ -292,6 +303,7 @@ export default function AdminStudyMaterialsManager({ isRTL = true, mode = "mater
             : `Showing ${isTextbooks ? "textbooks" : "materials"} of the ${activeCurriculum.labelEn} curriculum only.`}
         </p>
       </div>
+      )}
 
       {/* Search Input */}
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-4">

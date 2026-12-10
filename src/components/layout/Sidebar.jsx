@@ -345,7 +345,7 @@ export default function Sidebar() {
               { label: isRTL ? "الدرجات والنتائج" : "Grades & Results", path: "/grades", icon: Award },
               { label: isRTL ? "طباعة النتائج" : "Print Results", path: "/print-results", icon: Printer },
               { label: isRTL ? "الجداول الدراسية" : "Schedules", path: "/schedules", icon: Calendar },
-              { label: isRTL ? "المكتبة الرقمية" : "Digital Library", path: "/materials", icon: BookMarked },
+              { label: isRTL ? "المواد والمناهج التعليمية" : "Materials & Curricula", path: "/materials", icon: BookMarked },
               { label: t("common.activity", language), path: "/activity", icon: Newspaper },
               { label: t("common.awards", language), path: "/awards", icon: Trophy }
             ]

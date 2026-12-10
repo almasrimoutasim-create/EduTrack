@@ -169,9 +169,6 @@ export default function StudentPortal() {
   const [activeSubjectTab, setActiveSubjectTab] = useState("lessons"); // 'lessons' | 'assignments' | 'exams' | 'textbook'
   const [selectedBookIdx, setSelectedBookIdx] = useState(0);
   const [readyExam, setReadyExam] = useState(null);
-  // The materials view exposes the same Sudanese/British switch as the admin
-  // library and defaults to the student's own curriculum (null = follow file).
-  const [materialsCurriculumView, setMaterialsCurriculumView] = useState(null);
   // Mock student data
   const studentId = localStorage.getItem("portal_user_id") || FALLBACK_STUDENT_ID;
   
@@ -258,11 +255,10 @@ export default function StudentPortal() {
   // registered under "British" must never see Sudanese textbooks (and vice versa).
   // An empty/unknown value keeps the old behaviour and shows everything.
   const studentCurriculum = normalizeCurriculumValue(student?.section);
-  // Students land on their own syllabus; the switch below lets them preview the
-  // other one instead of being stuck if their file has no curriculum set.
-  const viewingCurriculum = materialsCurriculumView || studentCurriculum;
+  // No manual switch here: the switch lives in the admin materials page
+  // (/materials); the student automatically only sees their own curriculum.
   const matchesStudentCurriculum = (material) =>
-    !viewingCurriculum || materialCurriculum(material) === viewingCurriculum;
+    !studentCurriculum || materialCurriculum(material) === studentCurriculum;
   const studentCurriculumLabel = studentCurriculum === "british"
     ? (isRTL ? "المنهج البريطاني" : "British Curriculum")
     : studentCurriculum === "sudanese"
@@ -732,60 +728,17 @@ export default function StudentPortal() {
             </div>
           ) : view === "materials" ? (
             <div className="space-y-6">
-              {/* Curriculum switch: defaults to the student's own syllabus */}
-              <div className="flex flex-col sm:flex-row sm:items-center gap-3 p-3 rounded-3xl bg-white border border-stone-200 shadow-sm">
-                <div className="inline-flex p-1 rounded-2xl bg-stone-100 border border-stone-200 w-fit">
-                  {[
-                    { value: "sudanese", labelAr: "المنهج السوداني", labelEn: "Sudanese" },
-                    { value: "british", labelAr: "المنهج البريطاني", labelEn: "British" },
-                  ].map(opt => {
-                    const isActive = viewingCurriculum === opt.value;
-                    const isOwn = studentCurriculum === opt.value;
-                    return (
-                      <button
-                        key={opt.value}
-                        type="button"
-                        onClick={() => setMaterialsCurriculumView(opt.value)}
-                        className={`h-10 px-4 rounded-xl text-xs sm:text-sm font-black flex items-center gap-2 transition-all cursor-pointer border-0 ${
-                          isActive
-                            ? "bg-teal-600 text-white shadow-sm shadow-teal-600/25"
-                            : "bg-transparent text-stone-600 hover:text-stone-900"
-                        }`}
-                      >
-                        <GraduationCap size={15} />
-                        <span>{isRTL ? opt.labelAr : opt.labelEn}</span>
-                        {isOwn && (
-                          <span className={`text-[9px] px-1.5 py-0.5 rounded-full font-black ${
-                            isActive ? "bg-white/25 text-white" : "bg-teal-50 text-teal-700"
-                          }`}>
-                            {isRTL ? "منهجك" : "Yours"}
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
-                  {!studentCurriculum && (
-                    <button
-                      type="button"
-                      onClick={() => setMaterialsCurriculumView(null)}
-                      className={`h-10 px-4 rounded-xl text-xs sm:text-sm font-black transition-all cursor-pointer border-0 ${
-                        viewingCurriculum ? "bg-transparent text-stone-600 hover:text-stone-900" : "bg-teal-600 text-white shadow-sm"
-                      }`}
-                    >
-                      {isRTL ? "الكل" : "All"}
-                    </button>
-                  )}
-                </div>
-                <p className="text-[11px] sm:text-xs font-semibold text-stone-500">
-                  {studentCurriculum
-                    ? (isRTL
-                      ? `منهجك المسجل: ${studentCurriculumLabel}. يمكنك استعراض المنهج الآخر.`
-                      : `Your curriculum: ${studentCurriculumLabel}. You can preview the other one.`)
-                    : (isRTL
-                      ? "لم يُحدد منهجك في ملفك بعد — يتم عرض مواد المنهجين."
-                      : "Your curriculum is not set yet — showing both syllabi.")}
-                </p>
-              </div>
+              {/* Informational only — the curriculum switch lives in the admin materials page (/materials);
+                  the student automatically sees only the curriculum registered in their file. */}
+              <p className="text-xs sm:text-sm font-bold text-teal-800 bg-teal-50 border border-teal-100 rounded-2xl px-4 py-3">
+                {studentCurriculumLabel
+                  ? (isRTL
+                    ? `منهجك المسجل: ${studentCurriculumLabel} — يتم عرض مواد هذا المنهج فقط.`
+                    : `Your registered curriculum: ${studentCurriculumLabel} — showing only this curriculum's materials.`)
+                  : (isRTL
+                    ? "لم يُحدد منهجك في ملفك بعد — يتم عرض مواد المنهجين. راجع إدارة المدرسة."
+                    : "Your curriculum is not set in your file yet — showing both syllabi. Please contact the school administration.")}
+              </p>
 
               {subjectIdParam ? (() => {
                 const decodedName = decodeUrlParam(subjectIdParam);
