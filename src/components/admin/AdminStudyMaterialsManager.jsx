@@ -70,15 +70,42 @@ const TYPE_META = {
 
 const GRADES = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12"];
 
+const CURRICULA = [
+  { value: "sudanese", labelAr: "المنهج السوداني", labelEn: "Sudanese", badgeCls: "bg-amber-50 text-amber-700 border-amber-200" },
+  { value: "british", labelAr: "المنهج البريطاني", labelEn: "British", badgeCls: "bg-indigo-50 text-indigo-700 border-indigo-200" },
+];
+
+// Rows created before the curriculum split have no value saved — they all belong
+// to the Sudanese syllabus, so anything that is not explicitly "british" is Sudanese.
+const normalizeCurriculum = (material) =>
+  String(material?.curriculum || "").toLowerCase() === "british" ? "british" : "sudanese";
+
 export default function AdminStudyMaterialsManager({ isRTL = true, mode = "materials" }) {
   const qc = useQueryClient();
   const isTextbooks = mode === "textbooks";
+  const storageKey = `mfa-materials-curriculum-${mode}`;
   const [query, setQuery] = useState("");
   const [selectedGrade, setSelectedGrade] = useState("all");
+  const [curriculum, setCurriculumState] = useState(() => {
+    try {
+      return localStorage.getItem(storageKey) === "british" ? "british" : "sudanese";
+    } catch {
+      return "sudanese";
+    }
+  });
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [pendingDelete, setPendingDelete] = useState(null);
   const [deleting, setDeleting] = useState(false);
+
+  const setCurriculum = (value) => {
+    setCurriculumState(value);
+    try {
+      localStorage.setItem(storageKey, value);
+    } catch {
+      /* storage unavailable — selection stays in memory only */
+    }
+  };
 
   const { data: rawMaterials = [], isLoading } = useQuery({
     queryKey: ["admin-study-materials", mode],
@@ -95,16 +122,28 @@ export default function AdminStudyMaterialsManager({ isRTL = true, mode = "mater
     return rawMaterials.filter(m => m.type !== "textbook");
   }, [rawMaterials, isTextbooks]);
 
-  const gradeCounts = useMemo(() => {
-    const counts = {};
-    for (const g of GRADES) {
-      counts[g] = materials.filter(m => String(m.grade) === g).length;
-    }
+  const curriculumCounts = useMemo(() => {
+    const counts = { sudanese: 0, british: 0 };
+    for (const m of materials) counts[normalizeCurriculum(m)] += 1;
     return counts;
   }, [materials]);
 
+  // Everything below (counts, grade chips, grid) only ever sees the selected curriculum.
+  const scopedMaterials = useMemo(
+    () => materials.filter(m => normalizeCurriculum(m) === curriculum),
+    [materials, curriculum]
+  );
+
+  const gradeCounts = useMemo(() => {
+    const counts = {};
+    for (const g of GRADES) {
+      counts[g] = scopedMaterials.filter(m => String(m.grade) === g).length;
+    }
+    return counts;
+  }, [scopedMaterials]);
+
   const filtered = useMemo(() => {
-    let list = materials;
+    let list = scopedMaterials;
     if (selectedGrade !== "all") {
       list = list.filter(m => String(m.grade) === String(selectedGrade));
     }
@@ -117,7 +156,7 @@ export default function AdminStudyMaterialsManager({ isRTL = true, mode = "mater
       );
     }
     return list;
-  }, [materials, query, selectedGrade]);
+  }, [scopedMaterials, query, selectedGrade]);
 
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ["admin-study-materials"] });
@@ -167,8 +206,9 @@ export default function AdminStudyMaterialsManager({ isRTL = true, mode = "mater
     }
   };
 
-  const publishedCount = materials.filter(m => m.is_published !== false).length;
+  const publishedCount = scopedMaterials.filter(m => m.is_published !== false).length;
   const HeaderIcon = isTextbooks ? BookMarked : BookOpen;
+  const activeCurriculum = CURRICULA.find(c => c.value === curriculum) || CURRICULA[0];
 
   return (
     <div className="space-y-6" dir={isRTL ? "rtl" : "ltr"}>
@@ -193,8 +233,11 @@ export default function AdminStudyMaterialsManager({ isRTL = true, mode = "mater
           <div className="flex flex-wrap items-center gap-2 mt-3">
             <Badge className="bg-stone-100 text-stone-700 border-stone-200 text-[11px] font-bold px-2.5 py-1">
               {isTextbooks
-                ? (isRTL ? `${materials.length} كتاب منهج · ${publishedCount} منشور` : `${materials.length} textbooks · ${publishedCount} published`)
-                : (isRTL ? `${materials.length} مادة · ${publishedCount} منشورة` : `${materials.length} items · ${publishedCount} published`)}
+                ? (isRTL ? `${scopedMaterials.length} كتاب منهج · ${publishedCount} منشور` : `${scopedMaterials.length} textbooks · ${publishedCount} published`)
+                : (isRTL ? `${scopedMaterials.length} مادة · ${publishedCount} منشورة` : `${scopedMaterials.length} items · ${publishedCount} published`)}
+            </Badge>
+            <Badge className={`${activeCurriculum.badgeCls} text-[11px] font-bold px-2.5 py-1`}>
+              {isRTL ? activeCurriculum.labelAr : activeCurriculum.labelEn}
             </Badge>
             {selectedGrade !== "all" && (
               <Badge className="bg-teal-50 text-teal-700 border-teal-200 text-[11px] font-bold px-2.5 py-1">
@@ -211,10 +254,43 @@ export default function AdminStudyMaterialsManager({ isRTL = true, mode = "mater
           <Plus size={18} />
           {isTextbooks
             ? (selectedGrade !== "all"
-              ? (isRTL ? `إضافة كتاب للصف ${selectedGrade}` : `Add Book (Grade ${selectedGrade})`)
-              : (isRTL ? "إضافة كتاب منهج جديد" : "Add New Textbook"))
+              ? (isRTL ? `إضافة كتاب ${activeCurriculum.labelAr} للصف ${selectedGrade}` : `Add ${activeCurriculum.labelEn} Book (Grade ${selectedGrade})`)
+              : (isRTL ? `إضافة كتاب — ${activeCurriculum.labelAr}` : `Add ${activeCurriculum.labelEn} Textbook`))
             : (isRTL ? "رفع مادة جديدة" : "Upload material")}
         </button>
+      </div>
+
+      {/* Curriculum switch: Sudanese / British */}
+      <div className="flex flex-col sm:flex-row sm:items-center gap-3 p-3 rounded-3xl bg-white border border-stone-200 shadow-xs">
+        <div className="inline-flex p-1 rounded-2xl bg-stone-100 border border-stone-200 w-fit">
+          {CURRICULA.map(opt => {
+            const isActive = curriculum === opt.value;
+            return (
+              <button
+                key={opt.value}
+                onClick={() => setCurriculum(opt.value)}
+                className={`h-10 px-4 rounded-xl text-xs sm:text-sm font-black flex items-center gap-2 transition-all cursor-pointer border-0 ${
+                  isActive
+                    ? "bg-teal-600 text-white shadow-sm shadow-teal-600/25"
+                    : "bg-transparent text-stone-600 hover:text-stone-900"
+                }`}
+              >
+                <GraduationCap size={15} />
+                <span>{isRTL ? opt.labelAr : opt.labelEn}</span>
+                <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-black ${
+                  isActive ? "bg-white/25 text-white" : "bg-stone-200 text-stone-600"
+                }`}>
+                  {curriculumCounts[opt.value] || 0}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        <p className="text-[11px] sm:text-xs font-semibold text-stone-500">
+          {isRTL
+            ? `يتم عرض ${isTextbooks ? "كتب" : "مواد"} ${activeCurriculum.labelAr} فقط. اختر المنهج الآخر لعرض عناصره.`
+            : `Showing ${isTextbooks ? "textbooks" : "materials"} of the ${activeCurriculum.labelEn} curriculum only.`}
+        </p>
       </div>
 
       {/* Search Input */}
@@ -256,7 +332,7 @@ export default function AdminStudyMaterialsManager({ isRTL = true, mode = "mater
                 : "bg-white text-stone-600 border border-stone-200 hover:bg-stone-50"
             }`}
           >
-            {isRTL ? "الكل" : "All"} ({materials.length})
+            {isRTL ? "الكل" : "All"} ({scopedMaterials.length})
           </button>
           {GRADES.map(g => {
             const count = gradeCounts[g] || 0;
@@ -303,11 +379,11 @@ export default function AdminStudyMaterialsManager({ isRTL = true, mode = "mater
               ? (isRTL ? "لا توجد نتائج مطابقة لبحثك" : "No matches found")
               : (selectedGrade !== "all"
                 ? (isTextbooks
-                  ? (isRTL ? `لا توجد كتب منهج للصف (${selectedGrade}) بعد` : `No textbooks for Grade ${selectedGrade} yet`)
-                  : (isRTL ? `لا توجد مواد للصف (${selectedGrade}) بعد` : `No materials for Grade ${selectedGrade} yet`))
+                  ? (isRTL ? `لا توجد كتب ${activeCurriculum.labelAr} للصف (${selectedGrade}) بعد` : `No ${activeCurriculum.labelEn} textbooks for Grade ${selectedGrade} yet`)
+                  : (isRTL ? `لا توجد مواد ${activeCurriculum.labelAr} للصف (${selectedGrade}) بعد` : `No ${activeCurriculum.labelEn} materials for Grade ${selectedGrade} yet`))
                 : (isTextbooks
-                  ? (isRTL ? "لا توجد كتب منهج دراسي بعد" : "No textbooks yet")
-                  : (isRTL ? "لا توجد مواد رقمية بعد" : "No materials yet")))}
+                  ? (isRTL ? `لا توجد كتب ${activeCurriculum.labelAr} بعد — أضف أول كتاب` : `No ${activeCurriculum.labelEn} textbooks yet`)
+                  : (isRTL ? `لا توجد مواد ${activeCurriculum.labelAr} بعد — ارفع أول مادة` : `No ${activeCurriculum.labelEn} materials yet`)))}
           </p>
           <button
             onClick={openCreate}
@@ -316,8 +392,8 @@ export default function AdminStudyMaterialsManager({ isRTL = true, mode = "mater
             <Plus size={16} />
             {isTextbooks
               ? (selectedGrade !== "all"
-                ? (isRTL ? `إضافة كتاب لمنهج الصف ${selectedGrade}` : `Upload Textbook for Grade ${selectedGrade}`)
-                : (isRTL ? "إضافة كتاب منهج جديد" : "Add New Textbook"))
+                ? (isRTL ? `إضافة كتاب ${activeCurriculum.labelAr} للصف ${selectedGrade}` : `Upload ${activeCurriculum.labelEn} Textbook (Grade ${selectedGrade})`)
+                : (isRTL ? `إضافة كتاب ${activeCurriculum.labelAr}` : `Add ${activeCurriculum.labelEn} Textbook`))
               : (isRTL ? "رفع مادة" : "Upload")}
           </button>
         </Card>
@@ -325,8 +401,8 @@ export default function AdminStudyMaterialsManager({ isRTL = true, mode = "mater
         /* ================= TEXTBOOKS CARDS GRID UI ================= */
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4 gap-6">
           {filtered.map(m => {
-            const coverUrl = m.cover_image_url || m.thumbnail_url;
             const hasDriveLink = Boolean(m.file_url || m.external_url);
+            const isBritish = normalizeCurriculum(m) === "british";
 
             return (
               <div
@@ -368,9 +444,20 @@ export default function AdminStudyMaterialsManager({ isRTL = true, mode = "mater
                   <div className="space-y-2">
                     {/* Subject badge */}
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] font-bold text-teal-700 bg-teal-50 border border-teal-100 px-2.5 py-0.5 rounded-lg inline-block truncate">
-                        {m.subject_name || (isRTL ? "عام / غير محدد" : "General")}
-                      </span>
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span
+                          className={`text-[10px] font-black px-1.5 py-0.5 rounded-md border shrink-0 ${
+                            isBritish
+                              ? "bg-indigo-50 text-indigo-700 border-indigo-100"
+                              : "bg-amber-50 text-amber-700 border-amber-100"
+                          }`}
+                        >
+                          {isBritish ? (isRTL ? "بريطاني" : "British") : (isRTL ? "سوداني" : "Sudanese")}
+                        </span>
+                        <span className="text-[11px] font-bold text-teal-700 bg-teal-50 border border-teal-100 px-2.5 py-0.5 rounded-lg inline-block truncate">
+                          {m.subject_name || (isRTL ? "عام / غير محدد" : "General")}
+                        </span>
+                      </div>
                       {(m.author || m.teacher_name) && (
                         <span className="text-[10px] font-semibold text-stone-400 truncate max-w-[120px]" title={m.author || m.teacher_name}>
                           {m.author || m.teacher_name}
@@ -467,6 +554,17 @@ export default function AdminStudyMaterialsManager({ isRTL = true, mode = "mater
                 </div>
                 {m.description && <p className="text-xs text-stone-500 leading-relaxed line-clamp-2">{m.description}</p>}
                 <div className="flex flex-wrap gap-1.5">
+                  <Badge
+                    className={`border text-[10px] font-bold ${
+                      normalizeCurriculum(m) === "british"
+                        ? "bg-indigo-50 text-indigo-700 border-indigo-200"
+                        : "bg-amber-50 text-amber-700 border-amber-200"
+                    }`}
+                  >
+                    {normalizeCurriculum(m) === "british"
+                      ? (isRTL ? "بريطاني" : "British")
+                      : (isRTL ? "سوداني" : "Sudanese")}
+                  </Badge>
                   {(m.teacher_name || m.author) && (
                     <Badge className="bg-stone-50 text-stone-500 border-stone-200 text-[10px] font-bold">
                       {m.teacher_name || m.author}
@@ -500,6 +598,7 @@ export default function AdminStudyMaterialsManager({ isRTL = true, mode = "mater
         material={editing}
         defaultType={isTextbooks ? "textbook" : "document"}
         defaultGrade={selectedGrade !== "all" ? selectedGrade : ""}
+        defaultCurriculum={curriculum}
       />
 
       {/* Delete Confirmation Dialog */}

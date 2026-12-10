@@ -1003,6 +1003,7 @@ const EFFECTIVE_DATABASE_URL = (ENV_DATABASE_URL && !ENV_DATABASE_URL.includes(B
       subject_id UUID,
       grade TEXT,
       type TEXT DEFAULT 'document',
+      curriculum TEXT DEFAULT 'sudanese',
       content TEXT,
       file_url TEXT,
       external_url TEXT,
@@ -1021,6 +1022,7 @@ const EFFECTIVE_DATABASE_URL = (ENV_DATABASE_URL && !ENV_DATABASE_URL.includes(B
       ALTER TABLE study_materials
       ADD COLUMN IF NOT EXISTS subject_name TEXT,
       ADD COLUMN IF NOT EXISTS subject_id UUID,
+      ADD COLUMN IF NOT EXISTS curriculum TEXT DEFAULT 'sudanese',
       ADD COLUMN IF NOT EXISTS teacher_name TEXT,
       ADD COLUMN IF NOT EXISTS content TEXT,
       ADD COLUMN IF NOT EXISTS external_url TEXT,
@@ -1032,6 +1034,9 @@ const EFFECTIVE_DATABASE_URL = (ENV_DATABASE_URL && !ENV_DATABASE_URL.includes(B
     `;
     await sql`CREATE INDEX IF NOT EXISTS idx_study_materials_school_id ON study_materials(school_id)`;
     await sql`CREATE INDEX IF NOT EXISTS idx_study_materials_school_created ON study_materials(school_id, created_at DESC)`;
+    await sql`CREATE INDEX IF NOT EXISTS idx_study_materials_curriculum ON study_materials(curriculum)`;
+    // Every material created before the curriculum split belongs to the Sudanese syllabus.
+    await sql`UPDATE study_materials SET curriculum = 'sudanese' WHERE curriculum IS NULL OR curriculum = ''`;
     console.log('[neon] study_materials table verified/created');
     return true;
   }).catch(err => {

@@ -10,7 +10,7 @@ import { entities } from "@/api/dbClient";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Upload, Loader2, CheckCircle2, Image as ImageIcon,
-  BookOpen, ExternalLink, X, BookMarked, Sparkles
+  BookOpen, ExternalLink, X, BookMarked, Sparkles, GraduationCap
 } from "lucide-react";
 import { formatDrivePreviewUrl, isGoogleDriveUrl } from "@/utils/driveUrlHelper";
 import { optimizeImageToDataUrl } from "@/utils/imageOptimizer";
@@ -30,7 +30,8 @@ export default function StudyMaterialFormDialog({
   onClose,
   material,
   defaultType = "document",
-  defaultGrade = ""
+  defaultGrade = "",
+  defaultCurriculum = "sudanese"
 }) {
   const isEdit = !!material;
   const qc = useQueryClient();
@@ -47,6 +48,7 @@ export default function StudyMaterialFormDialog({
     subject_id: "",
     grade: defaultGrade || "",
     type: defaultType || "document",
+    curriculum: defaultCurriculum || "sudanese",
     content: "",
     file_url: "",
     external_url: "",
@@ -67,6 +69,7 @@ export default function StudyMaterialFormDialog({
     if (material) {
       setForm({
         ...material,
+        curriculum: material.curriculum || "sudanese",
         cover_image_url: material.cover_image_url || material.thumbnail_url || "",
         thumbnail_url: material.thumbnail_url || material.cover_image_url || "",
         author: material.author || material.teacher_name || "",
@@ -79,6 +82,7 @@ export default function StudyMaterialFormDialog({
         subject_id: "",
         grade: defaultGrade || "",
         type: defaultType || "document",
+        curriculum: defaultCurriculum || "sudanese",
         content: "",
         file_url: "",
         external_url: "",
@@ -307,6 +311,36 @@ export default function StudyMaterialFormDialog({
         </DialogHeader>
 
         <div className="space-y-4 mt-3">
+          {/* 0. Curriculum selector (Sudanese / British) */}
+          <div>
+            <Label className="text-xs font-bold text-stone-700 mb-1.5 block">
+              المنهج الدراسي (Curriculum) *
+            </Label>
+            <div className="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-stone-100 border border-stone-200">
+              {[
+                { value: "sudanese", label: "المنهج السوداني" },
+                { value: "british", label: "المنهج البريطاني" },
+              ].map(opt => {
+                const active = (form.curriculum || "sudanese") === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => update("curriculum", opt.value)}
+                    className={`h-10 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                      active
+                        ? "bg-teal-600 text-white shadow-sm shadow-teal-600/25"
+                        : "bg-white text-stone-600 border border-stone-200 hover:bg-stone-50"
+                    }`}
+                  >
+                    <GraduationCap size={14} />
+                    <span>{opt.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           {/* 1. Title */}
           <div>
             <Label className="text-xs font-bold text-stone-700 mb-1 block">
