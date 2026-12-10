@@ -6,10 +6,22 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { entities } from "@/api/dbClient";
 import { useQueryClient, useQuery } from "@tanstack/react-query";
-import { Sparkles, RefreshCw } from "lucide-react";
+import { Sparkles, RefreshCw, GraduationCap } from "lucide-react";
 import { toast } from "sonner";
 
 const grades = ["1","2","3","4","5","6","7","8","9","10","11","12"];
+
+const CURRICULA = [
+  { value: "sudanese", label: "المنهج السوداني" },
+  { value: "british", label: "المنهج البريطاني" },
+  { value: "kindergarten_1", label: "الروضة المستوى الأول" },
+  { value: "kindergarten_2", label: "الروضة المستوى الثاني" },
+];
+
+const normalizeCurriculumValue = (value) => {
+  const v = String(value || "").trim().toLowerCase();
+  return CURRICULA.some(c => c.value === v) ? v : "sudanese";
+};
 
 /**
  * Automatically generates the next unique subject code
@@ -55,7 +67,7 @@ export function generateNextSubjectCode(existingSubjects = []) {
   return `T${String(existingSubjects.length + 1).padStart(3, "0")}`;
 }
 
-export default function SubjectFormDialog({ open, onClose, subject }) {
+export default function SubjectFormDialog({ open, onClose, subject, defaultCurriculum = "sudanese" }) {
   const isEdit = !!subject;
   const qc = useQueryClient();
   const [saving, setSaving] = useState(false);
@@ -71,7 +83,7 @@ export default function SubjectFormDialog({ open, onClose, subject }) {
   });
 
   const [form, setForm] = useState({
-    name: "", code: "", grade: "1", teacher_id: "", teacher_name: "", status: "active", description: ""
+    name: "", code: "", grade: "1", teacher_id: "", teacher_name: "", status: "active", description: "", curriculum: normalizeCurriculumValue(defaultCurriculum)
   });
 
   // Automatically generate next code when dialog opens for new subject
@@ -85,7 +97,8 @@ export default function SubjectFormDialog({ open, onClose, subject }) {
           teacher_id: subject.teacher_id || "",
           teacher_name: subject.teacher_name || "",
           status: subject.status || "active",
-          description: subject.description || ""
+          description: subject.description || "",
+          curriculum: normalizeCurriculumValue(subject.curriculum)
         });
       } else {
         const nextCode = generateNextSubjectCode(existingSubjects);
@@ -96,11 +109,12 @@ export default function SubjectFormDialog({ open, onClose, subject }) {
           teacher_id: "",
           teacher_name: "",
           status: "active",
-          description: ""
+          description: "",
+          curriculum: normalizeCurriculumValue(defaultCurriculum)
         });
       }
     }
-  }, [subject, open, existingSubjects]);
+  }, [subject, open, existingSubjects, defaultCurriculum]);
 
   const update = (key, val) => setForm(f => ({ ...f, [key]: val }));
 
@@ -225,6 +239,32 @@ export default function SubjectFormDialog({ open, onClose, subject }) {
                   الصف {g}
                 </button>
               ))}
+            </div>
+          </div>
+
+          <div>
+            <Label className="text-xs font-bold text-stone-700 mb-1.5 block">
+              المنهج الدراسي / Curriculum *
+            </Label>
+            <div className="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-stone-100 border border-stone-200">
+              {CURRICULA.map(opt => {
+                const active = normalizeCurriculumValue(form.curriculum) === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => update("curriculum", opt.value)}
+                    className={`h-10 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                      active
+                        ? "bg-teal-600 text-white shadow-sm shadow-teal-600/25"
+                        : "bg-white text-stone-600 border border-stone-200 hover:bg-stone-50"
+                    }`}
+                  >
+                    <GraduationCap size={14} />
+                    <span>{opt.label}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
 

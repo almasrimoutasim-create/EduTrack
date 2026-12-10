@@ -274,6 +274,10 @@ export default function StudentPortal() {
           ? (isRTL ? "المنهج السوداني" : "Sudanese Curriculum")
           : "";
 
+  // Subjects catalog follows the same split: legacy subjects without a
+  // curriculum value count as Sudanese via matchesStudentCurriculum.
+  const visibleStudentSubjects = studentSubjects.filter(s => matchesStudentCurriculum(s));
+
   // Sidebar study materials: only published items for this student's grade.
   const sidebarMaterials = (allStudyMaterials || [])
     .filter((m) =>
@@ -751,7 +755,7 @@ export default function StudentPortal() {
 
               {subjectIdParam ? (() => {
                 const decodedName = decodeUrlParam(subjectIdParam);
-                const selectedSubject = studentSubjects.find(s => s.id === subjectIdParam || s.name === decodedName);
+                const selectedSubject = visibleStudentSubjects.find(s => s.id === subjectIdParam || s.name === decodedName);
                 
                 if (!selectedSubject) {
                   return (
@@ -1365,14 +1369,14 @@ export default function StudentPortal() {
                         </Badge>
                       )}
                     </div>
-                    {studentSubjects.length === 0 ? (
+                    {visibleStudentSubjects.length === 0 ? (
                       <Card className="p-12 text-center bg-stone-50 border border-dashed border-stone-200 rounded-3xl">
                         <BookOpen className="h-8 w-8 text-stone-300 mx-auto mb-2" />
                         <p className="text-stone-400 text-xs font-bold">{isRTL ? "لا توجد مواد مخصصة لصفك الدراسي حالياً." : "No subjects assigned for your grade currently."}</p>
                       </Card>
                     ) : (
                       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                      {studentSubjects.map((subject, idx) => (
+                      {visibleStudentSubjects.map((subject, idx) => (
                         <motion.div
                           key={subject.id || idx}
                           initial={{ opacity: 0, y: 10 }}

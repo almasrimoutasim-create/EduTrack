@@ -1251,6 +1251,7 @@ const EFFECTIVE_DATABASE_URL = (ENV_DATABASE_URL && !ENV_DATABASE_URL.includes(B
       teacher_name TEXT,
       status TEXT DEFAULT 'active',
       description TEXT,
+      curriculum TEXT DEFAULT 'sudanese',
       school_id UUID,
       branch_id UUID,
       academic_year_id TEXT,
@@ -1258,6 +1259,12 @@ const EFFECTIVE_DATABASE_URL = (ENV_DATABASE_URL && !ENV_DATABASE_URL.includes(B
     )
   `.then(() => console.log('[neon] subjects table verified'))
     .catch(err => console.error('[neon] subjects:', err.message));
+
+  // Migration: subjects belong to a curriculum (Sudanese/British/Kindergarten levels).
+  // Rows created before the split are Sudanese.
+  sql`ALTER TABLE subjects ADD COLUMN IF NOT EXISTS curriculum TEXT DEFAULT 'sudanese';`
+    .catch(err => console.error('[neon] subjects curriculum migration:', err.message));
+  sql`UPDATE subjects SET curriculum = 'sudanese' WHERE curriculum IS NULL OR curriculum = '';`.catch(() => {});
 
   // Migration: add experience_years if missing
   sql`ALTER TABLE teachers ADD COLUMN IF NOT EXISTS experience_years INTEGER;`.catch(() => {});

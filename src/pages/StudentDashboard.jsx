@@ -54,6 +54,23 @@ function Modal({ open, onClose, title, children, wide = false }) {
   );
 }
 
+/* ---------- curriculum helpers (same split as the admin pages) ---------- */
+const normalizeStudentCurriculum = (value) => {
+  const raw = String(value || "").trim().toLowerCase();
+  if (!raw) return "";
+  if (raw.includes("روضة") || raw.includes("kindergarten")) {
+    return (raw.includes("ثان") || raw.includes("2")) ? "kindergarten_2" : "kindergarten_1";
+  }
+  if (raw.includes("بريطان") || raw.includes("british")) return "british";
+  if (raw.includes("سودان") || raw.includes("sudan")) return "sudanese";
+  return "";
+};
+
+const subjectCurriculum = (subject) => {
+  const value = String(subject?.curriculum || "").trim().toLowerCase();
+  return ["british", "kindergarten_1", "kindergarten_2"].includes(value) ? value : "sudanese";
+};
+
 /* ================= MAIN DASHBOARD ================= */
 export default function StudentDashboard() {
   const navigate = useNavigate();
@@ -120,6 +137,8 @@ export default function StudentDashboard() {
     queryFn: () => entities.Subject.filter({ grade }),
     enabled: activeTab === "materials" && !!grade,
   });
+  const myCurriculum = normalizeStudentCurriculum(student?.section);
+  const visibleSubjectsList = subjectsList.filter(s => !myCurriculum || subjectCurriculum(s) === myCurriculum);
   const { data: sessionsListRaw = [], isLoading: loadingSess, error: errSess, refetch: refetchSess } = useQuery({
     queryKey: ["dash-sessions"],
     queryFn: () => entities.VirtualSession.list("-created_at", 50), // Increase limit to catch more sessions
@@ -634,8 +653,8 @@ export default function StudentDashboard() {
               <h1 className="text-2xl font-black">المواد الدراسية — الصف {grade || "—"}</h1>
               {loadingSubj ? (<><Skeleton className="h-14" /><Skeleton className="h-14" /></>)
                 : errSubj ? <ErrorBox message="تعذر تحميل المواد" onRetry={() => refetchSubj()} />
-                : subjectsList.length === 0 ? <p className="text-sm text-stone-500 bg-white rounded-2xl p-6">لا توجد مواد مسجلة لصفك بعد.</p>
-                : subjectsList.map((s) => (
+                : visibleSubjectsList.length === 0 ? <p className="text-sm text-stone-500 bg-white rounded-2xl p-6">لا توجد مواد مسجلة لصفك بعد.</p>
+                : visibleSubjectsList.map((s) => (
                   <div key={s.id} className="bg-white rounded-2xl border border-stone-100 p-4 flex items-center justify-between">
                     <div className="flex items-center gap-3">
                       <div className="h-11 w-11 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center"><GraduationCap size={20} /></div>

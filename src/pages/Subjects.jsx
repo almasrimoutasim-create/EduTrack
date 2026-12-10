@@ -1,11 +1,10 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { entities } from "@/api/dbClient";
 import { 
   BookOpen, 
   Plus, 
   MoreVertical, 
-  Clock,
   Layout,
   Calculator,
   Languages,
@@ -16,7 +15,6 @@ import {
   Pencil,
   Trash2,
   Power,
-  User,
   GraduationCap
 } from "lucide-react";
 import { motion } from "framer-motion";
@@ -37,17 +35,65 @@ import { toast } from "sonner";
 const btnOutline = "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl text-sm font-semibold transition-all border-2 border-stone-300 bg-white text-stone-800 hover:bg-stone-50 hover:border-stone-400 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed";
 const btnPrimary = "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl text-sm font-semibold transition-all bg-primary text-white hover:bg-primary/90 cursor-pointer shadow-lg shadow-primary/20 disabled:opacity-50 disabled:cursor-not-allowed";
 
+const CURRICULA = [
+  { value: "sudanese", labelAr: "المنهج السوداني", labelEn: "Sudanese Curriculum", badgeCls: "bg-amber-50 text-amber-700 border-amber-200" },
+  { value: "british", labelAr: "المنهج البريطاني", labelEn: "British Curriculum", badgeCls: "bg-indigo-50 text-indigo-700 border-indigo-200" },
+  { value: "kindergarten_1", labelAr: "الروضة المستوى الأول", labelEn: "Kindergarten Level 1", badgeCls: "bg-pink-50 text-pink-700 border-pink-200" },
+  { value: "kindergarten_2", labelAr: "الروضة المستوى الثاني", labelEn: "Kindergarten Level 2", badgeCls: "bg-violet-50 text-violet-700 border-violet-200" },
+];
+
+// Subjects saved before the curriculum split have no value — they are Sudanese.
+const subjectCurriculum = (subject) => {
+  const value = String(subject?.curriculum || "").trim().toLowerCase();
+  return CURRICULA.some(c => c.value === value) ? value : "sudanese";
+};
+
+const curriculumMeta = (value) =>
+  CURRICULA.find(c => c.value === subjectCurriculum({ curriculum: value })) || CURRICULA[0];
+
+const readStoredCurriculum = () => {
+  try {
+    const stored = localStorage.getItem("mfa-subjects-curriculum");
+    return CURRICULA.some(c => c.value === stored) ? stored : "sudanese";
+  } catch {
+    return "sudanese";
+  }
+};
+
 export default function Subjects() {
   const { language } = useLanguage();
   const isRTL = language === "ar";
   const [dialogOpen, setDialogOpen] = useState(false);
   const [selectedSubject, setSelectedSubject] = useState(null);
+  const [curriculum, setCurriculumState] = useState(readStoredCurriculum);
   const qc = useQueryClient();
+
+  const setCurriculum = (value) => {
+    setCurriculumState(value);
+    try {
+      localStorage.setItem("mfa-subjects-curriculum", value);
+    } catch {
+      /* storage unavailable — selection stays in memory only */
+    }
+  };
 
   const { data: subjects = [], isLoading } = useQuery({ 
     queryKey: ["subjects"], 
     queryFn: () => entities.Subject.list() 
   });
+
+  const curriculumCounts = useMemo(() => {
+    const counts = { sudanese: 0, british: 0, kindergarten_1: 0, kindergarten_2: 0 };
+    for (const s of subjects) counts[subjectCurriculum(s)] += 1;
+    return counts;
+  }, [subjects]);
+
+  const scopedSubjects = useMemo(
+    () => subjects.filter(s => subjectCurriculum(s) === curriculum),
+    [subjects, curriculum]
+  );
+
+  const activeCurriculum = curriculumMeta(curriculum);
 
   const handleAdd = () => {
     setSelectedSubject(null);
@@ -119,6 +165,45 @@ export default function Subjects() {
         </button>
       </PageHeader>
 
+      {/* Curriculum switch: Sudanese / British / Kindergarten 1 / Kindergarten 2 */}
+      <div className="flex flex-col lg:flex-row lg:items-center gap-3 p-4 rounded-3xl bg-teal-50/70 border-2 border-teal-200 shadow-sm">
+        <span className="text-sm font-black text-stone-800 shrink-0">
+          {isRTL ? "المنهج الدراسي:" : "Curriculum:"}
+        </span>
+        <div className="inline-flex flex-wrap p-1.5 rounded-2xl bg-white border border-teal-200 shadow-sm w-fit max-w-full">
+          {CURRICULA.map(opt => {
+            const isActive = curriculum === opt.value;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                data-curriculum={opt.value}
+                aria-pressed={isActive}
+                onClick={() => setCurriculum(opt.value)}
+                className={`h-12 px-5 sm:px-6 rounded-xl text-sm sm:text-base font-black flex items-center gap-2 transition-all cursor-pointer border-0 ${
+                  isActive
+                    ? "bg-teal-600 text-white shadow-md shadow-teal-600/30"
+                    : "bg-transparent text-stone-600 hover:text-stone-900 hover:bg-stone-100"
+                }`}
+              >
+                <GraduationCap size={18} />
+                <span>{isRTL ? opt.labelAr : opt.labelEn}</span>
+                <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-black ${
+                  isActive ? "bg-white/25 text-white" : "bg-stone-200 text-stone-600"
+                }`}>
+                  {curriculumCounts[opt.value] || 0}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        <p className="text-xs sm:text-sm font-bold text-teal-900/80 lg:ms-2">
+          {isRTL
+            ? `يتم الآن عرض مواد ${activeCurriculum.labelAr} فقط (${scopedSubjects.length} مادة). أضف المادة من الزر بالأعلى لتُحفظ ضمن هذا المنهج.`
+            : `Showing ${activeCurriculum.labelEn} subjects only (${scopedSubjects.length}). Use Add Subject above to save into this curriculum.`}
+        </p>
+      </div>
+
       {isLoading ? (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {[1,2,3,4,5,6].map(i => (
@@ -127,7 +212,7 @@ export default function Subjects() {
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {subjects.map((subject, i) => {
+          {scopedSubjects.map((subject, i) => {
             const Icon = getSubjectIcon(subject.name);
             const colorClass = colors[i % colors.length];
             const isActive = subject.status !== "inactive";
@@ -196,6 +281,9 @@ export default function Subjects() {
                         <span className="num-en font-bold">{subject.grade}</span>
                       </div>
                     )}
+                    <span className={`px-3 py-1.5 rounded-lg border text-xs font-bold ${curriculumMeta(subjectCurriculum(subject)).badgeCls}`}>
+                      {isRTL ? curriculumMeta(subjectCurriculum(subject)).labelAr : curriculumMeta(subjectCurriculum(subject)).labelEn}
+                    </span>
                   </div>
 
                   <p className="text-stone-500 text-sm mb-6 flex-grow">
@@ -231,7 +319,19 @@ export default function Subjects() {
           </button>
         </div>
       )}
-      <SubjectFormDialog open={dialogOpen} onClose={() => setDialogOpen(false)} subject={selectedSubject} />
+      {!isLoading && subjects.length > 0 && scopedSubjects.length === 0 && (
+        <div className="flex flex-col items-center justify-center py-16 text-stone-400 border-2 border-dashed border-stone-200 rounded-3xl bg-stone-50/50">
+          <BookOpen size={48} className="mb-3 opacity-30" />
+          <p className="font-bold text-base text-stone-600">
+            {isRTL ? `لا توجد مواد ضمن ${activeCurriculum.labelAr} بعد` : `No subjects under ${activeCurriculum.labelEn} yet`}
+          </p>
+          <button onClick={handleAdd} className="text-teal-700 mt-2 font-black hover:underline cursor-pointer">
+            {isRTL ? "أضف مادة ضمن هذا المنهج" : "Add a subject under this curriculum"}
+          </button>
+        </div>
+      )}
+
+      <SubjectFormDialog open={dialogOpen} onClose={() => setDialogOpen(false)} subject={selectedSubject} defaultCurriculum={curriculum} />
     </div>
   );
 }
