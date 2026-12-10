@@ -237,6 +237,8 @@ export default function StudentFormDialog({ open, onClose, student }) {
                 <SelectContent className="rounded-xl">
                   <SelectItem value="المنهج السوداني" className="font-semibold">{isRTL ? "المنهج السوداني" : "Sudanese Curriculum"}</SelectItem>
                   <SelectItem value="المنهج البريطاني" className="font-semibold">{isRTL ? "المنهج البريطاني" : "British Curriculum"}</SelectItem>
+                  <SelectItem value="الروضة المستوى الأول" className="font-semibold">{isRTL ? "الروضة المستوى الأول" : "Kindergarten Level 1"}</SelectItem>
+                  <SelectItem value="الروضة المستوى الثاني" className="font-semibold">{isRTL ? "الروضة المستوى الثاني" : "Kindergarten Level 2"}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
