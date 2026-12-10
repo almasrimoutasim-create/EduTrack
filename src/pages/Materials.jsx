@@ -1,4 +1,6 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { entities } from "@/api/dbClient";
 import { useLanguage } from "@/lib/LanguageContext";
 import PageHeader from "@/components/shared/PageHeader";
 import AdminRecordedVideosManager from "@/components/admin/AdminRecordedVideosManager";
@@ -54,6 +56,28 @@ export default function Materials() {
     }
   };
 
+  // Counts for the switch buttons, scoped to the active tab (textbooks vs digital).
+  const { data: allMaterials = [] } = useQuery({
+    queryKey: ["materials-page-counts"],
+    queryFn: () => entities.StudyMaterial.list("-created_date", 500),
+  });
+
+  const curriculumCounts = useMemo(() => {
+    const counts = { sudanese: 0, british: 0, kindergarten_1: 0, kindergarten_2: 0 };
+    const pool = Array.isArray(allMaterials) ? allMaterials : [];
+    const scoped = tab === "textbooks"
+      ? pool.filter(m => m.type === "textbook")
+      : tab === "digital"
+        ? pool.filter(m => m.type !== "textbook")
+        : pool;
+    for (const m of scoped) {
+      const value = String(m?.curriculum || "").trim().toLowerCase();
+      const key = counts.hasOwnProperty(value) ? value : "sudanese";
+      counts[key] += 1;
+    }
+    return counts;
+  }, [allMaterials, tab]);
+
   const tabs = [
     { id: "textbooks", label: isRTL ? "كتب المنهج الدراسي" : "Curriculum Textbooks", icon: BookMarked },
     { id: "digital", label: isRTL ? "المواد الدراسية الرقمية" : "Digital Materials", icon: BookOpen },
@@ -87,7 +111,7 @@ export default function Materials() {
                 aria-pressed={isActive}
                 onClick={() => setCurriculum(opt.value)}
                 className={cn(
-                  "h-11 px-3 sm:px-4 rounded-xl text-xs sm:text-sm font-black flex items-center justify-center gap-2 transition-all cursor-pointer border-0 min-w-0",
+                  "h-11 px-3 sm:px-4 rounded-xl text-xs sm:text-sm font-black flex items-center gap-2 transition-all cursor-pointer border-0 min-w-0",
                   isActive
                     ? "bg-teal-600 text-white shadow-md shadow-teal-600/30"
                     : "bg-transparent text-stone-600 hover:text-stone-900 hover:bg-stone-100"
@@ -95,6 +119,11 @@ export default function Materials() {
               >
                 <GraduationCap size={16} className="shrink-0" />
                 <span className="truncate">{isRTL ? opt.labelAr : opt.labelEn}</span>
+                <span className={`ms-auto shrink-0 text-[10px] px-1.5 py-0.5 rounded-full font-black ${
+                  isActive ? "bg-white/25 text-white" : "bg-stone-200 text-stone-600"
+                }`}>
+                  {curriculumCounts[opt.value] || 0}
+                </span>
               </button>
             );
           })}

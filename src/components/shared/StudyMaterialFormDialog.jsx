@@ -32,7 +32,8 @@ export default function StudyMaterialFormDialog({
   defaultType = "document",
   defaultGrade = "",
   defaultCurriculum = "sudanese",
-  defaultTeacherName = ""
+  defaultTeacherName = "",
+  onSavedCurriculum
 }) {
   const isEdit = !!material;
   const qc = useQueryClient();
@@ -281,10 +282,19 @@ export default function StudyMaterialFormDialog({
       }
 
       qc.invalidateQueries({ queryKey: ["materials"] });
+      qc.invalidateQueries({ queryKey: ["materials-page-counts"] });
       qc.invalidateQueries({ queryKey: ["admin-study-materials"] });
       qc.invalidateQueries({ queryKey: ["teacher-study-materials"] });
       qc.invalidateQueries({ queryKey: ["student-all-study-materials"] });
       qc.invalidateQueries({ queryKey: ["student-materials"] });
+      // Switch the enclosing list to the saved curriculum so the new/edited
+      // item is visible immediately instead of hiding under another tab value.
+      const savedCurriculumRaw = String(payload.curriculum || "").trim().toLowerCase();
+      const savedCurriculum = ["sudanese", "british", "kindergarten_1", "kindergarten_2"].includes(savedCurriculumRaw)
+        ? savedCurriculumRaw
+        : "sudanese";
+      onSavedCurriculum?.(savedCurriculum);
+
       onClose();
     } catch (err) {
       console.error("Failed to save material:", err);

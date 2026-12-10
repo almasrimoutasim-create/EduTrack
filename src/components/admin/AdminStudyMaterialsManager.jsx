@@ -184,6 +184,7 @@ export default function AdminStudyMaterialsManager({ isRTL = true, mode = "mater
 
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ["admin-study-materials"] });
+    qc.invalidateQueries({ queryKey: ["materials-page-counts"] });
     qc.invalidateQueries({ queryKey: ["materials"] });
     qc.invalidateQueries({ queryKey: ["student-all-study-materials"] });
     qc.invalidateQueries({ queryKey: ["student-materials"] });
@@ -617,6 +618,7 @@ export default function AdminStudyMaterialsManager({ isRTL = true, mode = "mater
         defaultType={isTextbooks ? "textbook" : "document"}
         defaultGrade={selectedGrade !== "all" ? selectedGrade : ""}
         defaultCurriculum={curriculum}
+        onSavedCurriculum={(saved) => setCurriculum(saved)}
       />
 
       {/* Delete Confirmation Dialog */}

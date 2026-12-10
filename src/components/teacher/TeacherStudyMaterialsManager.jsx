@@ -85,6 +85,7 @@ export default function TeacherStudyMaterialsManager({ isRTL = true, teacherName
 
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ["teacher-study-materials"] });
+    qc.invalidateQueries({ queryKey: ["materials-page-counts"] });
     qc.invalidateQueries({ queryKey: ["materials"] });
     qc.invalidateQueries({ queryKey: ["admin-study-materials"] });
     qc.invalidateQueries({ queryKey: ["student-all-study-materials"] });
@@ -218,6 +219,7 @@ export default function TeacherStudyMaterialsManager({ isRTL = true, teacherName
         material={editing}
         defaultCurriculum={curriculum}
         defaultTeacherName={teacherName}
+        onSavedCurriculum={(saved) => setCurriculum(saved)}
       />
     </div>
   );
