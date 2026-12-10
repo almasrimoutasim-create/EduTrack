@@ -6,9 +6,18 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import StudyMaterialFormDialog from "@/components/shared/StudyMaterialFormDialog";
 import { toast } from "sonner";
-import { BookOpen, Plus, Search, Loader2, FileText, Link2, StickyNote, PlayCircle, Pencil, Trash2 } from "lucide-react";
+import { BookOpen, Plus, Search, Loader2, FileText, Link2, StickyNote, PlayCircle, Pencil, Trash2, GraduationCap } from "lucide-react";
 
 const TYPE_AR = { document: "مستند", video: "فيديو/ملف", link: "رابط", note: "ملاحظة" };
+
+const CURRICULA = [
+  { value: "sudanese", labelAr: "المنهج السوداني", labelEn: "Sudanese" },
+  { value: "british", labelAr: "المنهج البريطاني", labelEn: "British" },
+];
+
+/** Rows saved before the curriculum split are Sudanese. */
+const normalizeCurriculum = (material) =>
+  String(material?.curriculum || "").toLowerCase() === "british" ? "british" : "sudanese";
 
 /**
  * Teacher portal (tab=materials): school library of digital materials
@@ -19,23 +28,50 @@ const TYPE_AR = { document: "مستند", video: "فيديو/ملف", link: "ر�
 export default function TeacherStudyMaterialsManager({ isRTL = true, teacherName = "" }) {
   const qc = useQueryClient();
   const [query, setQuery] = useState("");
+  const [curriculum, setCurriculumState] = useState(() => {
+    try {
+      return localStorage.getItem("mfa-materials-curriculum-teacher") === "british" ? "british" : "sudanese";
+    } catch {
+      return "sudanese";
+    }
+  });
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState(null);
+
+  const setCurriculum = (value) => {
+    setCurriculumState(value);
+    try {
+      localStorage.setItem("mfa-materials-curriculum-teacher", value);
+    } catch {
+      /* storage unavailable — selection stays in memory only */
+    }
+  };
 
   const { data: materials = [], isLoading } = useQuery({
     queryKey: ["teacher-study-materials"],
     queryFn: () => entities.StudyMaterial.list("-created_date", 500),
   });
 
+  const curriculumCounts = useMemo(() => {
+    const counts = { sudanese: 0, british: 0 };
+    for (const m of materials) counts[normalizeCurriculum(m)] += 1;
+    return counts;
+  }, [materials]);
+
+  const scopedMaterials = useMemo(
+    () => materials.filter(m => normalizeCurriculum(m) === curriculum),
+    [materials, curriculum]
+  );
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return materials;
-    return materials.filter(m =>
+    if (!q) return scopedMaterials;
+    return scopedMaterials.filter(m =>
       [m.title, m.subject_name, m.grade, m.teacher_name]
         .filter(Boolean)
         .some(v => String(v).toLowerCase().includes(q))
     );
-  }, [materials, query]);
+  }, [scopedMaterials, query]);
 
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ["teacher-study-materials"] });
@@ -69,7 +105,7 @@ export default function TeacherStudyMaterialsManager({ isRTL = true, teacherName
           </p>
           {!isLoading && (
             <Badge className="bg-stone-100 text-stone-700 border-stone-200 text-[11px] font-bold px-2.5 py-1 mt-2">
-              {isRTL ? `${materials.length} مادة` : `${materials.length} items`}
+              {isRTL ? `${scopedMaterials.length} مادة` : `${scopedMaterials.length} items`}
             </Badge>
           )}
         </div>
@@ -79,12 +115,45 @@ export default function TeacherStudyMaterialsManager({ isRTL = true, teacherName
             <Input value={query} onChange={e => setQuery(e.target.value)} placeholder={isRTL ? "ابحث..." : "Search..."} className="h-10 ps-9 rounded-2xl bg-white border-stone-200 text-sm" />
           </div>
           <button
-            onClick={() => { setEditing(teacherName ? { title: "", subject_name: "", grade: "", type: "document", content: "", file_url: "", external_url: "", teacher_name: teacherName, description: "", is_published: true } : null); setDialogOpen(true); }}
+            onClick={() => { setEditing(null); setDialogOpen(true); }}
             className="h-10 px-4 rounded-2xl bg-stone-900 text-white text-xs font-black flex items-center gap-1.5 hover:bg-black cursor-pointer shrink-0"
           >
             <Plus size={15} /> {isRTL ? "رفع مادة" : "Upload"}
           </button>
         </div>
+      </div>
+
+      {/* Curriculum switch: Sudanese / British */}
+      <div className="flex flex-col sm:flex-row sm:items-center gap-3 p-3 rounded-3xl bg-white border border-stone-200 shadow-sm">
+        <div className="inline-flex p-1 rounded-2xl bg-stone-100 border border-stone-200 w-fit">
+          {CURRICULA.map(opt => {
+            const isActive = curriculum === opt.value;
+            return (
+              <button
+                key={opt.value}
+                onClick={() => setCurriculum(opt.value)}
+                className={`h-10 px-4 rounded-xl text-xs sm:text-sm font-black flex items-center gap-2 transition-all cursor-pointer border-0 ${
+                  isActive
+                    ? "bg-teal-600 text-white shadow-sm shadow-teal-600/25"
+                    : "bg-transparent text-stone-600 hover:text-stone-900"
+                }`}
+              >
+                <GraduationCap size={15} />
+                <span>{isRTL ? opt.labelAr : opt.labelEn}</span>
+                <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-black ${
+                  isActive ? "bg-white/25 text-white" : "bg-stone-200 text-stone-600"
+                }`}>
+                  {curriculumCounts[opt.value] || 0}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        <p className="text-[11px] sm:text-xs font-semibold text-stone-500">
+          {isRTL
+            ? `يتم عرض مواد ${curriculum === "british" ? "المنهج البريطاني" : "المنهج السوداني"} فقط.`
+            : `Showing ${curriculum === "british" ? "British" : "Sudanese"} curriculum materials only.`}
+        </p>
       </div>
 
       {isLoading ? (
@@ -94,7 +163,11 @@ export default function TeacherStudyMaterialsManager({ isRTL = true, teacherName
       ) : filtered.length === 0 ? (
         <Card className="p-12 text-center border-dashed border-2 border-stone-200 bg-stone-50/50 rounded-[32px]">
           <BookOpen size={38} className="mx-auto text-stone-300 mb-2" />
-          <p className="font-black text-stone-600">{isRTL ? "لا توجد مواد بعد — ارفع أول مادة" : "No materials yet"}</p>
+          <p className="font-black text-stone-600">
+            {query
+              ? (isRTL ? "لا توجد نتائج مطابقة لبحثك" : "No matches found")
+              : (isRTL ? "لا توجد مواد لهذا المنهج بعد — ارفع أول مادة" : "No materials for this curriculum yet")}
+          </p>
         </Card>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -106,7 +179,18 @@ export default function TeacherStudyMaterialsManager({ isRTL = true, teacherName
                     {m.type === "link" ? <Link2 size={16} /> : m.type === "note" ? <StickyNote size={16} /> : m.type === "video" ? <PlayCircle size={16} /> : <FileText size={16} />}
                   </span>
                   <div className="min-w-0">
-                    <p className="font-black text-sm text-stone-900 truncate">{m.title}</p>
+                    <div className="flex items-center gap-1.5">
+                      <span className={`text-[9px] font-black px-1.5 py-0.5 rounded-md border shrink-0 ${
+                        normalizeCurriculum(m) === "british"
+                          ? "bg-indigo-50 text-indigo-700 border-indigo-100"
+                          : "bg-amber-50 text-amber-700 border-amber-100"
+                      }`}>
+                        {normalizeCurriculum(m) === "british"
+                          ? (isRTL ? "بريطاني" : "British")
+                          : (isRTL ? "سوداني" : "Sudanese")}
+                      </span>
+                      <p className="font-black text-sm text-stone-900 truncate">{m.title}</p>
+                    </div>
                     <p className="text-[11px] font-bold text-stone-400">{m.subject_name || "—"} · {isRTL ? "الصف" : "G"} {m.grade || "—"} · {TYPE_AR[m.type] || m.type}</p>
                   </div>
                 </div>
@@ -128,6 +212,8 @@ export default function TeacherStudyMaterialsManager({ isRTL = true, teacherName
         open={dialogOpen}
         onClose={() => { setDialogOpen(false); setEditing(null); refresh(); }}
         material={editing}
+        defaultCurriculum={curriculum}
+        defaultTeacherName={teacherName}
       />
     </div>
   );

@@ -31,7 +31,8 @@ export default function StudyMaterialFormDialog({
   material,
   defaultType = "document",
   defaultGrade = "",
-  defaultCurriculum = "sudanese"
+  defaultCurriculum = "sudanese",
+  defaultTeacherName = ""
 }) {
   const isEdit = !!material;
   const qc = useQueryClient();
@@ -88,13 +89,13 @@ export default function StudyMaterialFormDialog({
         external_url: "",
         cover_image_url: "",
         thumbnail_url: "",
-        teacher_name: "",
-        author: "",
+        teacher_name: defaultTeacherName || "",
+        author: defaultTeacherName || "",
         description: "",
         is_published: true
       });
     }
-  }, [material, defaultType, defaultGrade, open]);
+  }, [material, defaultType, defaultGrade, defaultCurriculum, defaultTeacherName, open]);
 
   const update = (key, val) => setForm(f => ({ ...f, [key]: val }));
 
