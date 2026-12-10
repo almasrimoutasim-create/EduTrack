@@ -73,12 +73,26 @@ const GRADES = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12"];
 const CURRICULA = [
   { value: "sudanese", labelAr: "المنهج السوداني", labelEn: "Sudanese", badgeCls: "bg-amber-50 text-amber-700 border-amber-200" },
   { value: "british", labelAr: "المنهج البريطاني", labelEn: "British", badgeCls: "bg-indigo-50 text-indigo-700 border-indigo-200" },
+  { value: "kindergarten_1", labelAr: "الروضة المستوى الأول", labelEn: "Kindergarten Level 1", badgeCls: "bg-pink-50 text-pink-700 border-pink-200" },
+  { value: "kindergarten_2", labelAr: "الروضة المستوى الثاني", labelEn: "Kindergarten Level 2", badgeCls: "bg-violet-50 text-violet-700 border-violet-200" },
 ];
 
-// Rows created before the curriculum split have no value saved — they all belong
-// to the Sudanese syllabus, so anything that is not explicitly "british" is Sudanese.
-const normalizeCurriculum = (material) =>
-  String(material?.curriculum || "").toLowerCase() === "british" ? "british" : "sudanese";
+const CURRICULUM_VALUES = CURRICULA.map(c => c.value);
+
+/** Rows created before the curriculum split have no value saved — they all belong
+ * to the Sudanese syllabus, so anything unrecognized falls back to Sudanese. */
+const normalizeCurriculum = (material) => {
+  const value = String(material?.curriculum || "").trim().toLowerCase();
+  return CURRICULUM_VALUES.includes(value) ? value : "sudanese";
+};
+
+const normalizeCurriculumValue = (value) => {
+  const v = String(value || "").trim().toLowerCase();
+  return CURRICULUM_VALUES.includes(v) ? v : "sudanese";
+};
+
+const curriculumMeta = (value) =>
+  CURRICULA.find(c => c.value === normalizeCurriculumValue(value)) || CURRICULA[0];
 
 export default function AdminStudyMaterialsManager({ isRTL = true, mode = "materials", curriculum: controlledCurriculum, onCurriculumChange }) {
   const qc = useQueryClient();
@@ -91,14 +105,14 @@ export default function AdminStudyMaterialsManager({ isRTL = true, mode = "mater
   const isControlled = controlledCurriculum !== undefined;
   const [internalCurriculum, setInternalCurriculumState] = useState(() => {
     try {
-      return localStorage.getItem(storageKey) === "british" ? "british" : "sudanese";
+      return normalizeCurriculumValue(localStorage.getItem(storageKey));
     } catch {
       return "sudanese";
     }
   });
   const curriculum = isControlled
-    ? (controlledCurriculum === "british" ? "british" : "sudanese")
-    : internalCurriculum;
+    ? normalizeCurriculumValue(controlledCurriculum)
+    : normalizeCurriculumValue(internalCurriculum);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [pendingDelete, setPendingDelete] = useState(null);
@@ -133,7 +147,7 @@ export default function AdminStudyMaterialsManager({ isRTL = true, mode = "mater
   }, [rawMaterials, isTextbooks]);
 
   const curriculumCounts = useMemo(() => {
-    const counts = { sudanese: 0, british: 0 };
+    const counts = { sudanese: 0, british: 0, kindergarten_1: 0, kindergarten_2: 0 };
     for (const m of materials) counts[normalizeCurriculum(m)] += 1;
     return counts;
   }, [materials]);
@@ -414,7 +428,7 @@ export default function AdminStudyMaterialsManager({ isRTL = true, mode = "mater
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4 gap-6">
           {filtered.map(m => {
             const hasDriveLink = Boolean(m.file_url || m.external_url);
-            const isBritish = normalizeCurriculum(m) === "british";
+            const currMeta = curriculumMeta(normalizeCurriculum(m));
 
             return (
               <div
@@ -458,13 +472,9 @@ export default function AdminStudyMaterialsManager({ isRTL = true, mode = "mater
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-1.5 min-w-0">
                         <span
-                          className={`text-[10px] font-black px-1.5 py-0.5 rounded-md border shrink-0 ${
-                            isBritish
-                              ? "bg-indigo-50 text-indigo-700 border-indigo-100"
-                              : "bg-amber-50 text-amber-700 border-amber-100"
-                          }`}
+                          className={`text-[10px] font-black px-1.5 py-0.5 rounded-md border shrink-0 ${currMeta.badgeCls}`}
                         >
-                          {isBritish ? (isRTL ? "بريطاني" : "British") : (isRTL ? "سوداني" : "Sudanese")}
+                          {isRTL ? currMeta.labelAr : currMeta.labelEn}
                         </span>
                         <span className="text-[11px] font-bold text-teal-700 bg-teal-50 border border-teal-100 px-2.5 py-0.5 rounded-lg inline-block truncate">
                           {m.subject_name || (isRTL ? "عام / غير محدد" : "General")}
@@ -567,15 +577,11 @@ export default function AdminStudyMaterialsManager({ isRTL = true, mode = "mater
                 {m.description && <p className="text-xs text-stone-500 leading-relaxed line-clamp-2">{m.description}</p>}
                 <div className="flex flex-wrap gap-1.5">
                   <Badge
-                    className={`border text-[10px] font-bold ${
-                      normalizeCurriculum(m) === "british"
-                        ? "bg-indigo-50 text-indigo-700 border-indigo-200"
-                        : "bg-amber-50 text-amber-700 border-amber-200"
-                    }`}
+                    className={`border text-[10px] font-bold ${curriculumMeta(normalizeCurriculum(m)).badgeCls}`}
                   >
-                    {normalizeCurriculum(m) === "british"
-                      ? (isRTL ? "بريطاني" : "British")
-                      : (isRTL ? "سوداني" : "Sudanese")}
+                    {isRTL
+                      ? curriculumMeta(normalizeCurriculum(m)).labelAr
+                      : curriculumMeta(normalizeCurriculum(m)).labelEn}
                   </Badge>
                   {(m.teacher_name || m.author) && (
                     <Badge className="bg-stone-50 text-stone-500 border-stone-200 text-[10px] font-bold">

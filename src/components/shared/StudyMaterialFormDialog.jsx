@@ -312,7 +312,7 @@ export default function StudyMaterialFormDialog({
         </DialogHeader>
 
         <div className="space-y-4 mt-3">
-          {/* 0. Curriculum selector (Sudanese / British) */}
+          {/* 0. Curriculum selector (Sudanese / British / Kindergarten 1 / Kindergarten 2) */}
           <div>
             <Label className="text-xs font-bold text-stone-700 mb-1.5 block">
               المنهج الدراسي (Curriculum) *
@@ -321,6 +321,8 @@ export default function StudyMaterialFormDialog({
               {[
                 { value: "sudanese", label: "المنهج السوداني" },
                 { value: "british", label: "المنهج البريطاني" },
+                { value: "kindergarten_1", label: "الروضة المستوى الأول" },
+                { value: "kindergarten_2", label: "الروضة المستوى الثاني" },
               ].map(opt => {
                 const active = (form.curriculum || "sudanese") === opt.value;
                 return (

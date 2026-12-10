@@ -105,14 +105,19 @@ const decodeUrlParam = (value) => {
 const normalizeCurriculumValue = (value) => {
   const raw = String(value || "").trim().toLowerCase();
   if (!raw) return "";
+  if (raw.includes("روضة") || raw.includes("kindergarten")) {
+    return (raw.includes("ثان") || raw.includes("2")) ? "kindergarten_2" : "kindergarten_1";
+  }
   if (raw === "british" || raw.includes("بريطان") || raw.includes("british")) return "british";
   if (raw === "sudanese" || raw.includes("سودان") || raw.includes("sudan")) return "sudanese";
   return "";
 };
 
 /** Materials saved before the curriculum split all belong to the Sudanese syllabus. */
-const materialCurriculum = (material) =>
-  String(material?.curriculum || "").trim().toLowerCase() === "british" ? "british" : "sudanese";
+const materialCurriculum = (material) => {
+  const value = String(material?.curriculum || "").trim().toLowerCase();
+  return ["british", "kindergarten_1", "kindergarten_2"].includes(value) ? value : "sudanese";
+};
 
 const DAY_PRESENT_STATUSES = ["present", "late", "left"];
 
@@ -261,9 +266,13 @@ export default function StudentPortal() {
     !studentCurriculum || materialCurriculum(material) === studentCurriculum;
   const studentCurriculumLabel = studentCurriculum === "british"
     ? (isRTL ? "المنهج البريطاني" : "British Curriculum")
-    : studentCurriculum === "sudanese"
-      ? (isRTL ? "المنهج السوداني" : "Sudanese Curriculum")
-      : "";
+    : studentCurriculum === "kindergarten_1"
+      ? (isRTL ? "الروضة المستوى الأول" : "Kindergarten Level 1")
+      : studentCurriculum === "kindergarten_2"
+        ? (isRTL ? "الروضة المستوى الثاني" : "Kindergarten Level 2")
+        : studentCurriculum === "sudanese"
+          ? (isRTL ? "المنهج السوداني" : "Sudanese Curriculum")
+          : "";
 
   // Sidebar study materials: only published items for this student's grade.
   const sidebarMaterials = (allStudyMaterials || [])

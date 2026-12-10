@@ -11,13 +11,22 @@ import { BookOpen, Plus, Search, Loader2, FileText, Link2, StickyNote, PlayCircl
 const TYPE_AR = { document: "مستند", video: "فيديو/ملف", link: "رابط", note: "ملاحظة" };
 
 const CURRICULA = [
-  { value: "sudanese", labelAr: "المنهج السوداني", labelEn: "Sudanese" },
-  { value: "british", labelAr: "المنهج البريطاني", labelEn: "British" },
+  { value: "sudanese", labelAr: "المنهج السوداني", labelEn: "Sudanese", badgeCls: "bg-amber-50 text-amber-700 border-amber-100" },
+  { value: "british", labelAr: "المنهج البريطاني", labelEn: "British", badgeCls: "bg-indigo-50 text-indigo-700 border-indigo-100" },
+  { value: "kindergarten_1", labelAr: "الروضة المستوى الأول", labelEn: "KG Level 1", badgeCls: "bg-pink-50 text-pink-700 border-pink-100" },
+  { value: "kindergarten_2", labelAr: "الروضة المستوى الثاني", labelEn: "KG Level 2", badgeCls: "bg-violet-50 text-violet-700 border-violet-100" },
 ];
 
+const CURRICULUM_VALUES = CURRICULA.map(c => c.value);
+
 /** Rows saved before the curriculum split are Sudanese. */
-const normalizeCurriculum = (material) =>
-  String(material?.curriculum || "").toLowerCase() === "british" ? "british" : "sudanese";
+const normalizeCurriculum = (material) => {
+  const value = String(material?.curriculum || "").trim().toLowerCase();
+  return CURRICULUM_VALUES.includes(value) ? value : "sudanese";
+};
+
+const curriculumMeta = (value) =>
+  CURRICULA.find(c => c.value === normalizeCurriculum({ curriculum: value })) || CURRICULA[0];
 
 /**
  * Teacher portal (tab=materials): school library of digital materials
@@ -30,7 +39,8 @@ export default function TeacherStudyMaterialsManager({ isRTL = true, teacherName
   const [query, setQuery] = useState("");
   const [curriculum, setCurriculumState] = useState(() => {
     try {
-      return localStorage.getItem("mfa-materials-curriculum-teacher") === "british" ? "british" : "sudanese";
+      const stored = localStorage.getItem("mfa-materials-curriculum-teacher");
+      return CURRICULUM_VALUES.includes(stored) ? stored : "sudanese";
     } catch {
       return "sudanese";
     }
@@ -53,7 +63,7 @@ export default function TeacherStudyMaterialsManager({ isRTL = true, teacherName
   });
 
   const curriculumCounts = useMemo(() => {
-    const counts = { sudanese: 0, british: 0 };
+    const counts = { sudanese: 0, british: 0, kindergarten_1: 0, kindergarten_2: 0 };
     for (const m of materials) counts[normalizeCurriculum(m)] += 1;
     return counts;
   }, [materials]);
@@ -125,7 +135,7 @@ export default function TeacherStudyMaterialsManager({ isRTL = true, teacherName
 
       {/* Curriculum switch: Sudanese / British */}
       <div className="flex flex-col sm:flex-row sm:items-center gap-3 p-3 rounded-3xl bg-white border border-stone-200 shadow-sm">
-        <div className="inline-flex p-1 rounded-2xl bg-stone-100 border border-stone-200 w-fit">
+        <div className="inline-flex flex-wrap p-1 rounded-2xl bg-stone-100 border border-stone-200 w-fit max-w-full">
           {CURRICULA.map(opt => {
             const isActive = curriculum === opt.value;
             return (
@@ -151,8 +161,8 @@ export default function TeacherStudyMaterialsManager({ isRTL = true, teacherName
         </div>
         <p className="text-[11px] sm:text-xs font-semibold text-stone-500">
           {isRTL
-            ? `يتم عرض مواد ${curriculum === "british" ? "المنهج البريطاني" : "المنهج السوداني"} فقط.`
-            : `Showing ${curriculum === "british" ? "British" : "Sudanese"} curriculum materials only.`}
+            ? `يتم عرض مواد ${curriculumMeta(curriculum).labelAr} فقط.`
+            : `Showing ${curriculumMeta(curriculum).labelEn} curriculum materials only.`}
         </p>
       </div>
 
@@ -180,14 +190,8 @@ export default function TeacherStudyMaterialsManager({ isRTL = true, teacherName
                   </span>
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5">
-                      <span className={`text-[9px] font-black px-1.5 py-0.5 rounded-md border shrink-0 ${
-                        normalizeCurriculum(m) === "british"
-                          ? "bg-indigo-50 text-indigo-700 border-indigo-100"
-                          : "bg-amber-50 text-amber-700 border-amber-100"
-                      }`}>
-                        {normalizeCurriculum(m) === "british"
-                          ? (isRTL ? "بريطاني" : "British")
-                          : (isRTL ? "سوداني" : "Sudanese")}
+                      <span className={`text-[9px] font-black px-1.5 py-0.5 rounded-md border shrink-0 ${curriculumMeta(normalizeCurriculum(m)).badgeCls}`}>
+                        {isRTL ? curriculumMeta(normalizeCurriculum(m)).labelAr : curriculumMeta(normalizeCurriculum(m)).labelEn}
                       </span>
                       <p className="font-black text-sm text-stone-900 truncate">{m.title}</p>
                     </div>

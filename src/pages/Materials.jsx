@@ -15,18 +15,20 @@ import { cn } from "@/lib/utils";
  * The Sudanese/British switch lives at page level (directly under the header,
  * above the tabs) so it is always visible, and applies to both the textbooks
  * and the digital-materials tabs. Materials created under a curriculum are
- * saved with curriculum="sudanese"|"british"; each student only sees the
+ * saved with curriculum="sudanese"|"british"|"kindergarten_1"|"kindergarten_2"; each student only sees the
  * materials of the curriculum registered in their own file.
  */
 const CURRICULA = [
   { value: "sudanese", labelAr: "المنهج السوداني", labelEn: "Sudanese Curriculum" },
   { value: "british", labelAr: "المنهج البريطاني", labelEn: "British Curriculum" },
+  { value: "kindergarten_1", labelAr: "الروضة المستوى الأول", labelEn: "Kindergarten Level 1" },
+  { value: "kindergarten_2", labelAr: "الروضة المستوى الثاني", labelEn: "Kindergarten Level 2" },
 ];
 
 const readStoredCurriculum = () => {
   try {
-    if (localStorage.getItem("mfa-materials-curriculum") === "british") return "british";
-    if (localStorage.getItem("mfa-materials-curriculum") === "sudanese") return "sudanese";
+    const stored = localStorage.getItem("mfa-materials-curriculum");
+    if (CURRICULA.some(c => c.value === stored)) return stored;
     // Migrate the older per-tab keys used inside AdminStudyMaterialsManager.
     return localStorage.getItem("mfa-materials-curriculum-textbooks") === "british" ||
       localStorage.getItem("mfa-materials-curriculum-materials") === "british"
@@ -75,7 +77,7 @@ export default function Materials() {
         <span className="text-sm font-black text-stone-800 shrink-0">
           {isRTL ? "المنهج الدراسي:" : "Curriculum:"}
         </span>
-        <div className="inline-flex p-1.5 rounded-2xl bg-white border border-teal-200 shadow-sm w-fit">
+        <div className="inline-flex flex-wrap p-1.5 rounded-2xl bg-white border border-teal-200 shadow-sm w-fit max-w-full">
           {CURRICULA.map(opt => {
             const isActive = curriculum === opt.value;
             return (
