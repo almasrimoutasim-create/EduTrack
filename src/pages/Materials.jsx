@@ -54,8 +54,6 @@ export default function Materials() {
     }
   };
 
-  const activeCurriculum = CURRICULA.find(c => c.value === curriculum) || CURRICULA[0];
-
   const tabs = [
     { id: "textbooks", label: isRTL ? "كتب المنهج الدراسي" : "Curriculum Textbooks", icon: BookMarked },
     { id: "digital", label: isRTL ? "المواد الدراسية الرقمية" : "Digital Materials", icon: BookOpen },
@@ -73,11 +71,12 @@ export default function Materials() {
 
       {/* Curriculum switch (admin): choose which syllabus you are entering materials for.
           The student portal applies the same split automatically from each student's file. */}
-      <div className="flex flex-col lg:flex-row lg:items-center gap-3 p-4 rounded-3xl bg-teal-50/70 border-2 border-teal-200 shadow-sm">
-        <span className="text-sm font-black text-stone-800 shrink-0">
+      <div className="space-y-3 p-4 rounded-3xl bg-teal-50/70 border-2 border-teal-200 shadow-sm">
+        <span className="flex items-center gap-2 text-sm font-black text-stone-800">
+          <GraduationCap size={18} className="text-teal-700" />
           {isRTL ? "المنهج الدراسي:" : "Curriculum:"}
         </span>
-        <div className="inline-flex flex-wrap p-1.5 rounded-2xl bg-white border border-teal-200 shadow-sm w-fit max-w-full">
+        <div className="grid grid-cols-2 xl:grid-cols-4 gap-2 p-1.5 rounded-2xl bg-white border border-teal-200 shadow-sm">
           {CURRICULA.map(opt => {
             const isActive = curriculum === opt.value;
             return (
@@ -88,23 +87,18 @@ export default function Materials() {
                 aria-pressed={isActive}
                 onClick={() => setCurriculum(opt.value)}
                 className={cn(
-                  "h-12 px-5 sm:px-7 rounded-xl text-sm sm:text-base font-black flex items-center gap-2 transition-all cursor-pointer border-0",
+                  "h-11 px-3 sm:px-4 rounded-xl text-xs sm:text-sm font-black flex items-center justify-center gap-2 transition-all cursor-pointer border-0 min-w-0",
                   isActive
                     ? "bg-teal-600 text-white shadow-md shadow-teal-600/30"
                     : "bg-transparent text-stone-600 hover:text-stone-900 hover:bg-stone-100"
                 )}
               >
-                <GraduationCap size={18} />
-                <span>{isRTL ? opt.labelAr : opt.labelEn}</span>
+                <GraduationCap size={16} className="shrink-0" />
+                <span className="truncate">{isRTL ? opt.labelAr : opt.labelEn}</span>
               </button>
             );
           })}
         </div>
-        <p className="text-xs sm:text-sm font-bold text-teal-900/80 lg:ms-2">
-          {isRTL
-            ? `يتم الآن إدخال وعرض مواد ${activeCurriculum.labelAr} فقط. بوابة الطالب تعرض لكل طالب مواد منهجه المسجَّل في ملفه تلقائياً.`
-            : `Now entering and showing ${activeCurriculum.labelEn} materials only. Each student automatically sees only their registered curriculum.`}
-        </p>
       </div>
 
       <div className="flex flex-wrap gap-2 p-1 rounded-2xl bg-stone-100 border border-stone-200 w-fit">
