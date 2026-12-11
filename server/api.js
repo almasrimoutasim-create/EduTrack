@@ -2833,7 +2833,7 @@ export function createApiHandler() {
 
         // 1. Check system_admins for this school — verify role explicitly
         const adminRows = await dbQuery(
-          `SELECT * FROM system_admins WHERE school_id = $1 AND (LOWER(email) = LOWER($2) OR LOWER(username) = LOWER($2) OR LOWER(full_name) = LOWER($2)) LIMIT 1`,
+          `SELECT * FROM system_admins WHERE school_id = $1 AND (LOWER(email) = LOWER($2) OR LOWER(username) = LOWER($2) OR LOWER(portal_username) = LOWER($2) OR LOWER(full_name) = LOWER($2)) LIMIT 1`,
           [school.id, username.trim()]
         );
 
@@ -2939,9 +2939,9 @@ export function createApiHandler() {
         // Check admin (email, username, or portal_username match, role='admin' only)
         let admRows = [];
         if (sid) {
-          admRows = await dbQuery("SELECT id, email, role FROM system_admins WHERE school_id = $1 AND role = 'admin' AND (LOWER(email) = LOWER($2) OR LOWER(username) = LOWER($2) OR LOWER(portal_username) = LOWER($2)) LIMIT 1", [sid, id]);
+          admRows = await dbQuery("SELECT id, email, role FROM system_admins WHERE school_id = $1 AND role = 'admin' AND (LOWER(email) = LOWER($2) OR LOWER(username) = LOWER($2) OR LOWER(portal_username) = LOWER($2) OR LOWER(full_name) = LOWER($2)) LIMIT 1", [sid, id]);
         } else {
-          admRows = await dbQuery("SELECT id, email, role FROM system_admins WHERE role = 'admin' AND (LOWER(email) = LOWER($2) OR LOWER(username) = LOWER($2) OR LOWER(portal_username) = LOWER($2)) LIMIT 1", [id]);
+          admRows = await dbQuery("SELECT id, email, role FROM system_admins WHERE role = 'admin' AND (LOWER(email) = LOWER($2) OR LOWER(username) = LOWER($2) OR LOWER(portal_username) = LOWER($2) OR LOWER(full_name) = LOWER($2)) LIMIT 1", [id]);
         }
         if (admRows.length > 0) return res.end(JSON.stringify({ type: 'admin', account_type: 'admin', email: admRows[0].email, role: admRows[0].role }));
 
@@ -2971,7 +2971,9 @@ export function createApiHandler() {
 
         return res.end(JSON.stringify({ type: 'none' }));
       } catch (e) {
-        return res.end(JSON.stringify({ type: 'none' }));
+        console.error('[check-account-type] error:', e.message);
+        res.statusCode = 500;
+        return res.end(JSON.stringify({ error: 'تعذر التحقق من نوع الحساب' }));
       }
     }
 

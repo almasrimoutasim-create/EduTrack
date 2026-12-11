@@ -146,6 +146,9 @@ export default function Gateway() {
         body: JSON.stringify({ identifier: identifier.trim(), schoolId: schoolData?.id }),
       });
       const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.type || data.type === "none") {
+        return { valid: true };
+      }
       if (tab === "admin" && data.type !== "admin") {
         return { valid: false, error: "عذراً، هذا الحساب غير مصرح له بالدخول كمدير نظام" };
       }
