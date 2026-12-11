@@ -618,7 +618,10 @@ export default function AdminStudyMaterialsManager({ isRTL = true, mode = "mater
         defaultType={isTextbooks ? "textbook" : "document"}
         defaultGrade={selectedGrade !== "all" ? selectedGrade : ""}
         defaultCurriculum={curriculum}
-        onSavedCurriculum={(saved) => setCurriculum(saved)}
+        onSavedCurriculum={(saved, savedMaterial) => {
+          setCurriculum(saved);
+          if (savedMaterial?.grade) setSelectedGrade(String(savedMaterial.grade));
+        }}
       />
 
       {/* Delete Confirmation Dialog */}

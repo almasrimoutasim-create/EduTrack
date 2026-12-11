@@ -5539,10 +5539,65 @@ const rows = await dbQuery(
           return res.end(JSON.stringify({ error: `Unknown entity: ${entityName}` }));
         }
 
-        if (table === 'study_materials' && !(await studyMaterialsSchemaReady)) {
-          res.statusCode = 503;
-          res.setHeader('Content-Type', 'application/json');
-          return res.end(JSON.stringify({ error: 'Study materials database is unavailable' }));
+        if (table === 'study_materials') {
+          let studyMaterialsReady = await studyMaterialsSchemaReady;
+          if (!studyMaterialsReady) {
+            // Startup migrations can fail while Neon is temporarily unreachable.
+            // Retry schema setup at the first material request instead of
+            // permanently treating every later upload as unavailable.
+            try {
+              await sql`
+                CREATE TABLE IF NOT EXISTS study_materials (
+                  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                  title TEXT NOT NULL,
+                  subject_name TEXT,
+                  subject_id UUID,
+                  grade TEXT,
+                  type TEXT DEFAULT 'document',
+                  curriculum TEXT DEFAULT 'sudanese',
+                  content TEXT,
+                  file_url TEXT,
+                  external_url TEXT,
+                  description TEXT,
+                  teacher_name TEXT,
+                  author TEXT,
+                  is_published BOOLEAN DEFAULT TRUE,
+                  thumbnail_url TEXT,
+                  cover_image_url TEXT,
+                  school_id UUID,
+                  created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+                  updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+                )
+              `;
+              await sql`
+                ALTER TABLE study_materials
+                ADD COLUMN IF NOT EXISTS subject_name TEXT,
+                ADD COLUMN IF NOT EXISTS subject_id UUID,
+                ADD COLUMN IF NOT EXISTS curriculum TEXT DEFAULT 'sudanese',
+                ADD COLUMN IF NOT EXISTS teacher_name TEXT,
+                ADD COLUMN IF NOT EXISTS content TEXT,
+                ADD COLUMN IF NOT EXISTS external_url TEXT,
+                ADD COLUMN IF NOT EXISTS is_published BOOLEAN DEFAULT TRUE,
+                ADD COLUMN IF NOT EXISTS author TEXT,
+                ADD COLUMN IF NOT EXISTS thumbnail_url TEXT,
+                ADD COLUMN IF NOT EXISTS cover_image_url TEXT,
+                ADD COLUMN IF NOT EXISTS school_id UUID
+              `;
+              await sql`CREATE INDEX IF NOT EXISTS idx_study_materials_school_id ON study_materials(school_id)`;
+              await sql`CREATE INDEX IF NOT EXISTS idx_study_materials_curriculum ON study_materials(curriculum)`;
+              await sql`UPDATE study_materials SET curriculum = 'sudanese' WHERE curriculum IS NULL OR curriculum = ''`;
+              studyMaterialsSchemaReady = Promise.resolve(true);
+              studyMaterialsReady = true;
+            } catch (retryError) {
+              console.error('[neon] retry study_materials schema:', retryError.message);
+              studyMaterialsReady = false;
+            }
+          }
+          if (!studyMaterialsReady) {
+            res.statusCode = 503;
+            res.setHeader('Content-Type', 'application/json');
+            return res.end(JSON.stringify({ error: 'Study materials database is unavailable' }));
+          }
         }
         if (table === 'students' && !(await studentUsernameSchemaReady)) {
           res.statusCode = 503;

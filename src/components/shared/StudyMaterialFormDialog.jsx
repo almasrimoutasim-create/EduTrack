@@ -273,11 +273,13 @@ export default function StudyMaterialFormDialog({
         teacher_name: form.teacher_name || form.author || null,
       };
 
+      let savedMaterial = material;
       if (isEdit) {
         await entities.StudyMaterial.update(material.id, payload);
         toast.success(isTextbook ? "تم تحديث بيانات كتاب المنهج" : "Material updated");
       } else {
         const created = await entities.StudyMaterial.create(payload);
+        savedMaterial = created;
         qc.setQueriesData(
           { queryKey: ["admin-study-materials"] },
           (oldData) => Array.isArray(oldData) ? [created, ...oldData] : oldData
@@ -301,7 +303,7 @@ export default function StudyMaterialFormDialog({
       const savedCurriculum = ["sudanese", "british", "kindergarten_1", "kindergarten_2"].includes(savedCurriculumRaw)
         ? savedCurriculumRaw
         : "sudanese";
-      onSavedCurriculum?.(savedCurriculum);
+      onSavedCurriculum?.(savedCurriculum, savedMaterial);
 
       onClose();
     } catch (err) {
