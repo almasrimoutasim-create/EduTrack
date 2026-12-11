@@ -948,10 +948,13 @@ gradeItem: (g) => {
                 <div className="relative">
                   <Phone className={`absolute ${isRTL ? 'right-3.5' : 'left-3.5'} top-1/2 -translate-y-1/2 text-stone-400`} size={16} />
                   <Input 
+                    type="tel"
+                    name="student-parent-phone"
+                    autoComplete="off"
                     value={form.parent_phone || ""} 
                     onChange={e => update("parent_phone", e.target.value)} 
                     className={`rounded-xl border-stone-200 h-11 focus-visible:ring-primary/20 num-en ${isRTL ? 'pr-10' : 'pl-10'}`}
-placeholder="رقم الهاتف مع مفتاح الدولة" 
+                    placeholder="رقم الهاتف مع مفتاح الدولة" 
                    />
                 </div>
               </div>
@@ -1008,6 +1011,9 @@ placeholder="رقم الهاتف مع مفتاح الدولة"
                 <div className="relative">
                   <Phone className={`absolute ${isRTL ? 'right-3.5' : 'left-3.5'} top-1/2 -translate-y-1/2 text-stone-400`} size={16} />
                   <Input
+                    type="tel"
+                    name="student-mother-phone"
+                    autoComplete="off"
                     value={form.mother_phone || ""}
                     onChange={e => update("mother_phone", e.target.value)}
                     className={`rounded-xl border-stone-200 h-11 focus-visible:ring-primary/20 num-en ${isRTL ? 'pr-10' : 'pl-10'}`}

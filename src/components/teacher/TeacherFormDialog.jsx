@@ -225,11 +225,25 @@ export default function TeacherFormDialog({ open, onClose, teacher }) {
           <div className="grid grid-cols-2 gap-4">
             <div>
               <Label>البريد الإلكتروني / Email</Label>
-              <Input type="email" value={form.email} onChange={e => update("email", e.target.value)} className="text-right num-en" />
+              <Input
+                type="email"
+                name="teacher-email"
+                autoComplete="email"
+                value={form.email}
+                onChange={e => update("email", e.target.value)}
+                className="text-right num-en"
+              />
             </div>
             <div>
               <Label>رقم الهاتف / Phone</Label>
-              <Input value={form.phone} onChange={e => update("phone", e.target.value)} className="text-right num-en" />
+              <Input
+                type="tel"
+                name="teacher-phone-number"
+                autoComplete="off"
+                value={form.phone}
+                onChange={e => update("phone", e.target.value)}
+                className="text-right num-en"
+              />
             </div>
           </div>
           <div className="grid grid-cols-2 gap-4">
@@ -260,6 +274,8 @@ export default function TeacherFormDialog({ open, onClose, teacher }) {
               <Label>كلمة مرور البوابة / Portal Password</Label>
               <Input 
                 type="password" 
+                name="new-teacher-portal-password"
+                autoComplete="new-password"
                 value={form.portal_password || ""} 
                 onChange={e => update("portal_password", e.target.value)} 
                 placeholder={isEdit ? "اتركها فارغة للإبقاء على الحالية" : "••••••••"} 

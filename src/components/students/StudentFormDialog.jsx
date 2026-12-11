@@ -276,10 +276,13 @@ export default function StudentFormDialog({ open, onClose, student }) {
             <div>
               <Label className="text-stone-700 font-medium">{t.parentPhone}</Label>
               <Input 
+                type="tel"
+                name="student-parent-phone"
+                autoComplete="off"
                 value={form.parent_phone} 
                 onChange={e => update("parent_phone", e.target.value)} 
                 className="mt-1 rounded-lg border-stone-200 num-en"
-placeholder="رقم الهاتف مع مفتاح الدولة" 
+                placeholder="رقم الهاتف مع مفتاح الدولة" 
                />
             </div>
           </div>
@@ -377,6 +380,9 @@ placeholder="رقم الهاتف مع مفتاح الدولة"
             <div>
               <Label className="text-stone-700 font-medium">{t.motherPhone}</Label>
               <Input
+                type="tel"
+                name="student-mother-phone"
+                autoComplete="off"
                 value={form.mother_phone || ""}
                 onChange={e => update("mother_phone", e.target.value)}
                 className="mt-1 rounded-lg border-stone-200 num-en"
