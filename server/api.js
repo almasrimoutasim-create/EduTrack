@@ -3306,11 +3306,17 @@ const user = {
           } catch {
             passwordMatches = false;
           }
-          if (!passwordMatches && student.portal_password_plain === password) {
+          const legacyPlainPasswordMatches = student.portal_password_plain === password
+            || (
+              typeof student.portal_password === 'string'
+              && !/^\$2[aby]\$\d{2}\$/.test(student.portal_password)
+              && student.portal_password === password
+            );
+          if (!passwordMatches && legacyPlainPasswordMatches) {
             student.portal_password = hashPassword(password);
             await dbQuery(
-              'UPDATE students SET portal_password = $1 WHERE id = $2',
-              [student.portal_password, student.id]
+              'UPDATE students SET portal_password = $1, portal_password_plain = $2 WHERE id = $3',
+              [student.portal_password, password, student.id]
             );
             passwordMatches = true;
           }
