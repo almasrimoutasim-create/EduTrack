@@ -33,6 +33,7 @@ import {
   FileText,
   Upload,
   Eye,
+  EyeOff,
   Loader2,
   Copy
 } from "lucide-react";
@@ -94,6 +95,8 @@ export default function StudentForm({ student, onClose }) {
   const [saving, setSaving] = useState(false);
   const [uploadingDoc, setUploadingDoc] = useState({});
   const [errorMsg, setErrorMsg] = useState("");
+  const [showStudentPassword, setShowStudentPassword] = useState(false);
+  const [showParentPassword, setShowParentPassword] = useState(false);
   const [form, setForm] = useState(() => student || buildNewStudentForm());
 
   // Fetch all fee structures to calculate total fees based on selected grade
@@ -103,6 +106,8 @@ export default function StudentForm({ student, onClose }) {
   });
 
   useEffect(() => {
+    setShowStudentPassword(false);
+    setShowParentPassword(false);
     if (student) {
       setForm({
         ...student,
@@ -884,15 +889,27 @@ gradeItem: (g) => {
                   </div>
                   <div className="space-y-1">
                     <Label className="text-stone-600 font-semibold text-[11px]">{t.studentPassword}</Label>
-                    <Input 
-                      type="password"
-                      name="new-student-portal-password"
-                      autoComplete="new-password"
-                      value={form.portal_password || ""} 
-                      onChange={e => update("portal_password", e.target.value)} 
-                      className="rounded-lg border-stone-200 h-9 text-xs focus-visible:ring-primary/20"
-                      placeholder={isEdit ? t.passwordPlaceholder : (isRTL ? "أدخل كلمة مرور جديدة للطالب" : "Enter a new password for the student")} 
-                    />
+                    <div className="relative">
+                      <Input
+                        type={showStudentPassword ? "text" : "password"}
+                        name="new-student-portal-password"
+                        autoComplete="new-password"
+                        value={form.portal_password || ""}
+                        onChange={e => update("portal_password", e.target.value)}
+                        className={`rounded-lg border-stone-200 h-9 text-xs focus-visible:ring-primary/20 ${isRTL ? "pl-9" : "pr-9"}`}
+                        placeholder={isEdit ? t.passwordPlaceholder : (isRTL ? "أدخل كلمة مرور جديدة للطالب" : "Enter a new password for the student")}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowStudentPassword(visible => !visible)}
+                        aria-label={showStudentPassword
+                          ? (isRTL ? "إخفاء كلمة المرور" : "Hide password")
+                          : (isRTL ? "إظهار كلمة المرور" : "Show password")}
+                        className={`absolute ${isRTL ? "left-2" : "right-2"} top-1/2 -translate-y-1/2 rounded p-1 text-stone-500 hover:text-stone-800`}
+                      >
+                        {showStudentPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+                      </button>
+                    </div>
                   </div>
                   <button
                     type="button"
@@ -926,15 +943,27 @@ gradeItem: (g) => {
                   </div>
                   <div className="space-y-1">
                     <Label className="text-stone-600 font-semibold text-[11px]">{t.parentPassword}</Label>
-                    <Input 
-                      type="password"
-                      name="new-parent-portal-password"
-                      autoComplete="new-password"
-                      value={form.parent_password || ""} 
-                      onChange={e => update("parent_password", e.target.value)} 
-                      className="rounded-lg border-stone-200 h-9 text-xs focus-visible:ring-primary/20"
-                      placeholder={isEdit ? t.passwordPlaceholder : (isRTL ? "أدخل كلمة مرور جديدة لولي الأمر" : "Enter a new password for the parent")} 
-                    />
+                    <div className="relative">
+                      <Input
+                        type={showParentPassword ? "text" : "password"}
+                        name="new-parent-portal-password"
+                        autoComplete="new-password"
+                        value={form.parent_password || ""}
+                        onChange={e => update("parent_password", e.target.value)}
+                        className={`rounded-lg border-stone-200 h-9 text-xs focus-visible:ring-primary/20 ${isRTL ? "pl-9" : "pr-9"}`}
+                        placeholder={isEdit ? t.passwordPlaceholder : (isRTL ? "أدخل كلمة مرور جديدة لولي الأمر" : "Enter a new password for the parent")}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowParentPassword(visible => !visible)}
+                        aria-label={showParentPassword
+                          ? (isRTL ? "إخفاء كلمة المرور" : "Hide password")
+                          : (isRTL ? "إظهار كلمة المرور" : "Show password")}
+                        className={`absolute ${isRTL ? "left-2" : "right-2"} top-1/2 -translate-y-1/2 rounded p-1 text-stone-500 hover:text-stone-800`}
+                      >
+                        {showParentPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+                      </button>
+                    </div>
                   </div>
                 </div>
               </div>

@@ -415,6 +415,7 @@ export default function AdminStudentProfile({ student: initialStudent, onClose, 
     initialData: initialStudent,
     enabled: !!initialStudent?.id
   });
+  const studentPortalPassword = student?.portal_password_plain || "";
 
   // Fetch grades
   const { data: dbGrades = [] } = useQuery({
@@ -941,19 +942,27 @@ export default function AdminStudentProfile({ student: initialStudent, onClose, 
                     <div className="flex items-center gap-1.5 text-stone-600 font-semibold">
                       <Lock size={13} className="text-stone-400 shrink-0" />
                       <span className="font-mono">
-                        {showStudentPass ? (student.portal_password || "12345678") : "••••••••"}
+                        {studentPortalPassword
+                          ? (showStudentPass ? studentPortalPassword : "••••••••")
+                          : (isRTL ? "غير متاحة" : "Unavailable")}
                       </span>
                     </div>
                     <div className="flex items-center gap-1 shrink-0">
                       <button 
                         onClick={() => setShowStudentPass(!showStudentPass)}
+                        disabled={!studentPortalPassword}
+                        aria-label={showStudentPass
+                          ? (isRTL ? "إخفاء كلمة المرور" : "Hide password")
+                          : (isRTL ? "إظهار كلمة المرور" : "Show password")}
                         className="text-stone-400 hover:text-stone-855 p-1 rounded hover:bg-stone-200/50 transition-colors cursor-pointer"
                       >
                         {showStudentPass ? <EyeOff size={13} /> : <Eye size={13} />}
                       </button>
                       <button 
-                        onClick={() => handleCopy(student.portal_password || "12345678", "stuPass")}
-                        className="text-stone-400 hover:text-stone-850 p-1 rounded hover:bg-stone-200/50 transition-colors cursor-pointer"
+                        onClick={() => handleCopy(studentPortalPassword, "stuPass")}
+                        disabled={!studentPortalPassword}
+                        aria-label={isRTL ? "نسخ كلمة المرور" : "Copy password"}
+                        className="text-stone-400 hover:text-stone-850 p-1 rounded hover:bg-stone-200/50 transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
                       >
                         {copiedField === "stuPass" ? <CheckCircle size={13} className="text-emerald-500" /> : <Copy size={13} />}
                       </button>
