@@ -33,8 +33,10 @@ import {
   FileText,
   Upload,
   Eye,
-  Loader2
+  Loader2,
+  Copy
 } from "lucide-react";
+import { toast } from "sonner";
 
 const grades = ["المستوى الأول","المستوى الثاني","1","2","3","4","5","6","7","8","9","10","11","12"];
 
@@ -211,6 +213,27 @@ export default function StudentForm({ student, onClose }) {
   }, [isEdit, allStudentsForId, isLoadingId, qc, serverNextId, currentSchoolIdForId]);
 
   const update = (key, val) => setForm(f => ({ ...f, [key]: val }));
+
+  const copyStudentCredentials = async () => {
+    const username = String(form.username || form.user_email || form.student_id || "").trim();
+    const password = String(form.portal_password || "").trim();
+    if (!username || !password) {
+      toast.error(isRTL
+        ? "أدخل اسم المستخدم وكلمة المرور قبل النسخ."
+        : "Enter the username and password before copying.");
+      return;
+    }
+
+    try {
+      await navigator.clipboard.writeText(
+        `${isRTL ? "اسم المستخدم" : "Username"}: ${username}\n${isRTL ? "كلمة المرور" : "Password"}: ${password}`
+      );
+      toast.success(isRTL ? "تم نسخ بيانات دخول الطالب" : "Student login details copied");
+    } catch (error) {
+      console.error("Failed to copy student credentials:", error);
+      toast.error(isRTL ? "تعذر نسخ بيانات الدخول" : "Could not copy login details");
+    }
+  };
 
   const handleFileChange = (e) => {
     const file = e.target.files?.[0];
@@ -401,7 +424,6 @@ gradeItem: (g) => {
     save: isRTL ? "حفظ البيانات" : "Save Student",
     update: isRTL ? "تحديث البيانات" : "Update Student",
     studentUsername: isRTL ? "اسم مستخدم بوابة الطالب" : "Student Portal Username",
-    studentEmail: isRTL ? "البريد الإلكتروني للطالب" : "Student Email",
     studentPassword: isRTL ? "كلمة مرور بوابة الطالب" : "Student Portal Password",
     parentPassword: isRTL ? "كلمة مرور بوابة ولي الأمر" : "Parent Portal Password",
     passwordPlaceholder: isRTL ? "اتركه فارغاً للاحتفاظ بالحالية" : "Leave blank to keep existing",
@@ -847,28 +869,16 @@ gradeItem: (g) => {
                 <div className="space-y-2">
                   <div className="space-y-1">
                     <Label className="text-stone-600 font-semibold text-[11px]">{t.studentUsername}</Label>
-                    <Input
-                      type="text"
-                      name="new-student-username"
-                      autoComplete="username"
-                      value={form.username || ""}
-                      onChange={e => update("username", e.target.value)}
-                      className="rounded-lg border-stone-200 h-9 text-xs focus-visible:ring-primary/20"
-                      placeholder={isRTL ? "اختياري — يمكن الدخول بالرقم المدرسي أو البريد أيضاً" : "Optional — student ID or email also works"}
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <Label className="text-stone-600 font-semibold text-[11px]">{t.studentEmail}</Label>
                     <div className="relative">
-                      <Mail className={`absolute ${isRTL ? 'right-3' : 'left-3'} top-1/2 -translate-y-1/2 text-stone-400`} size={14} />
-                      <Input 
-                        type="email"
-                        name="new-student-email"
-                        autoComplete="off"
-                        value={form.user_email || ""} 
-                        onChange={e => update("user_email", e.target.value)} 
+                      <User className={`absolute ${isRTL ? 'right-3' : 'left-3'} top-1/2 -translate-y-1/2 text-stone-400`} size={14} />
+                      <Input
+                        type="text"
+                        name="new-student-username"
+                        autoComplete="username"
+                        value={form.username || form.user_email || ""}
+                        onChange={e => update("username", e.target.value)}
                         className={`rounded-lg border-stone-200 h-9 text-xs focus-visible:ring-primary/20 num-en ${isRTL ? 'pr-9' : 'pl-9'}`}
-                        placeholder={isRTL ? "أدخل البريد الإلكتروني للطالب (مثال: student@school.com)" : "Enter student email (e.g. student@school.com)"} 
+                        placeholder={isRTL ? "أدخل اسم المستخدم الذي سيستخدمه الطالب للدخول" : "Enter the username the student will use to log in"}
                       />
                     </div>
                   </div>
@@ -884,6 +894,14 @@ gradeItem: (g) => {
                       placeholder={isEdit ? t.passwordPlaceholder : (isRTL ? "أدخل كلمة مرور جديدة للطالب" : "Enter a new password for the student")} 
                     />
                   </div>
+                  <button
+                    type="button"
+                    onClick={copyStudentCredentials}
+                    className="inline-flex items-center justify-center gap-2 rounded-lg border border-stone-200 bg-white px-3 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-100"
+                  >
+                    <Copy size={14} />
+                    {isRTL ? "نسخ بيانات دخول الطالب" : "Copy student login details"}
+                  </button>
                 </div>
               </div>
 
