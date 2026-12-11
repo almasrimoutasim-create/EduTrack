@@ -2833,36 +2833,49 @@ export function createApiHandler() {
 
         // 1. Check system_admins for this school — verify role explicitly
         const adminRows = await dbQuery(
-          `SELECT * FROM system_admins WHERE school_id = $1 AND (LOWER(email) = LOWER($2) OR LOWER(username) = LOWER($2) OR LOWER(portal_username) = LOWER($2) OR LOWER(full_name) = LOWER($2)) LIMIT 1`,
+          `SELECT * FROM system_admins WHERE school_id = $1 AND (LOWER(email) = LOWER($2) OR LOWER(username) = LOWER($2) OR LOWER(portal_username) = LOWER($2) OR LOWER(full_name) = LOWER($2))`,
           [school.id, username.trim()]
         );
 
         let authenticatedAdmin = null;
         let isGatewayAccount = false;
+        const matchesPasswordHash = (hash) => {
+          try {
+            return !!hash && bcrypt.compareSync(password, hash);
+          } catch {
+            return false;
+          }
+        };
+        const passwordMatchesAdmin = (admin) => {
+          return matchesPasswordHash(admin.password)
+            || admin.portal_password === password
+            || matchesPasswordHash(admin.portal_password);
+        };
 
         // Check if username is a gateway account (for later error handling)
         const gwRows = await dbQuery('SELECT id FROM gateway_accounts WHERE username = $1', [username.trim()]);
         if (gwRows.length > 0) isGatewayAccount = true;
 
-        if (adminRows.length > 0) {
-          const adminRow = adminRows[0];
-          // Verify role is explicitly 'admin' — reject non-admin accounts
-          if (adminRow.role !== 'admin') {
-            res.statusCode = 403;
-            return res.end(JSON.stringify({ error: 'عذراً، هذا الحساب غير مصرح له بالدخول كمدير نظام' }));
-          }
-          if (adminRow.password && bcrypt.compareSync(password, adminRow.password)) {
+        const adminRoleRows = adminRows.filter((admin) => admin.role === 'admin');
+        if (adminRows.length > 0 && adminRoleRows.length === 0) {
+          res.statusCode = 403;
+          return res.end(JSON.stringify({ error: 'عذراً، هذا الحساب غير مصرح له بالدخول كمدير نظام' }));
+        }
+        for (const adminRow of adminRoleRows) {
+          if (passwordMatchesAdmin(adminRow)) {
             authenticatedAdmin = adminRow;
-          } else if (adminRow.portal_password && (adminRow.portal_password === password || bcrypt.compareSync(password, adminRow.portal_password))) {
-            authenticatedAdmin = adminRow;
+            break;
           }
         }
 
         // 2. Check if username matches school email or director (only role='admin')
         if (!authenticatedAdmin && school.email && school.email.toLowerCase() === username.trim().toLowerCase()) {
-          const anyAdmin = await dbQuery(`SELECT * FROM system_admins WHERE school_id = $1 AND role = 'admin' LIMIT 1`, [school.id]);
-          if (anyAdmin.length > 0 && anyAdmin[0].password && bcrypt.compareSync(password, anyAdmin[0].password)) {
-            authenticatedAdmin = anyAdmin[0];
+          const anyAdmins = await dbQuery(`SELECT * FROM system_admins WHERE school_id = $1 AND role = 'admin'`, [school.id]);
+          for (const adminRow of anyAdmins) {
+            if (passwordMatchesAdmin(adminRow)) {
+              authenticatedAdmin = adminRow;
+              break;
+            }
           }
         }
 
