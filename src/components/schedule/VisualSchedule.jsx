@@ -1,6 +1,5 @@
-import { useState, useMemo } from "react";
+import { useMemo } from "react";
 import { useNavigate } from "react-router-dom";
-import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { 
   BookOpen, 
@@ -12,7 +11,6 @@ import {
   BookMarked,
   Calculator,
   Atom,
-  Clock,
   Pin
 } from "lucide-react";
 
@@ -25,6 +23,7 @@ const DAY_COLORS = {
   "Tuesday": { bg: "bg-[#a66a38] border-[#8e5a2f]", nameAr: "الثلاثاء" },
   "Wednesday": { bg: "bg-[#3b873e] border-[#327235]", nameAr: "الأربعاء" },
   "Thursday": { bg: "bg-[#d6543b] border-[#b84732]", nameAr: "الخميس" },
+  "Saturday": { bg: "bg-[#7c3aed] border-[#6d28d9]", nameAr: "السبت" },
   "Notes": { bg: "bg-[#dca038] border-[#bd892f]", nameAr: "المهام والأنشطة" }
 };
 
@@ -76,13 +75,14 @@ export default function VisualSchedule({ classes = [], tasks = [] }) {
       .slice(0, 5);
   }, [tasks, today]);
 
-  // Define layout of cards (5 workdays + 1 notes card)
+  // Define layout of cards (school days incl. Saturday + 1 notes card)
   const scheduleCards = [
     { type: "day", key: "Sunday", ...DAY_COLORS["Sunday"] },
     { type: "day", key: "Monday", ...DAY_COLORS["Monday"] },
     { type: "day", key: "Tuesday", ...DAY_COLORS["Tuesday"] },
     { type: "day", key: "Wednesday", ...DAY_COLORS["Wednesday"] },
     { type: "day", key: "Thursday", ...DAY_COLORS["Thursday"] },
+    { type: "day", key: "Saturday", ...DAY_COLORS["Saturday"] },
     { type: "notes", key: "Notes", ...DAY_COLORS["Notes"] }
   ];
 
@@ -109,7 +109,7 @@ export default function VisualSchedule({ classes = [], tasks = [] }) {
           </span>
         </div>
 
-        {/* 3x2 Grid layout */}
+        {/* Grid layout */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 relative z-10">
           {scheduleCards.map((card) => {
             const dayClasses = byDay[card.key] || [];

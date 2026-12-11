@@ -9,12 +9,10 @@ import {
   Clock, 
   BookOpen, 
   GraduationCap, 
-  Layers, 
-  MapPin, 
-  AlertCircle,
+  MapPin,
   Pencil
 } from "lucide-react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion } from "framer-motion";
 import { useLanguage } from "@/lib/LanguageContext";
 import PageHeader from "@/components/shared/PageHeader";
 import { Card } from "@/components/ui/card";
@@ -25,6 +23,8 @@ import { toast } from "sonner";
 
 const DAYS_EN = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const DAYS_AR = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
+// School week: Sunday–Thursday plus Saturday (Friday excluded).
+const SCHOOL_DAY_INDEXES = [0, 1, 2, 3, 4, 6];
 
 const getSubjectColors = (subjectName = "") => {
   const name = subjectName.toLowerCase();
@@ -319,9 +319,10 @@ export default function Schedules() {
       </div>
 
       {/* Grid of Days */}
-      <div className="grid grid-cols-1 md:grid-cols-5 gap-6">
-        {DAYS_EN.slice(0, 5).map((day, idx) => {
-          const dayName = isRTL ? DAYS_AR[idx] : day;
+      <div className="grid grid-cols-1 md:grid-cols-3 xl:grid-cols-6 gap-6">
+        {SCHOOL_DAY_INDEXES.map((dayIdx) => {
+          const day = DAYS_EN[dayIdx];
+          const dayName = isRTL ? DAYS_AR[dayIdx] : day;
           const dayClasses = schedulesByDay[day] || [];
 
           return (
@@ -453,8 +454,8 @@ export default function Schedules() {
                 onChange={(e) => setDayOfWeek(e.target.value)}
                 className="w-full h-11 rounded-xl border border-stone-200 bg-white text-xs font-bold px-3 text-stone-700 outline-none cursor-pointer"
               >
-                {DAYS_EN.slice(0, 5).map((day, idx) => (
-                  <option key={day} value={day}>{isRTL ? DAYS_AR[idx] : day}</option>
+                {SCHOOL_DAY_INDEXES.map((dayIdx) => (
+                  <option key={DAYS_EN[dayIdx]} value={DAYS_EN[dayIdx]}>{isRTL ? DAYS_AR[dayIdx] : DAYS_EN[dayIdx]}</option>
                 ))}
               </select>
             </div>
