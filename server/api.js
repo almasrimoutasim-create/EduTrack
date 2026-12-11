@@ -5483,6 +5483,39 @@ const rows = await dbQuery(
         const entityId = entityMatch[2];
         const table = getTableName(entityName);
 
+        // Lazy migration: some deployments predate class_schedules. Ensure the
+        // table and columns exist before add/edit operations use it.
+        if (table === 'class_schedules' && !globalThis.__classSchedulesMigrated) {
+          try {
+            await sql.query(`
+              CREATE TABLE IF NOT EXISTS class_schedules (
+                id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                grade TEXT,
+                section TEXT,
+                academic_track TEXT DEFAULT 'sudanese',
+                day_of_week TEXT,
+                start_time TEXT,
+                end_time TEXT,
+                room TEXT,
+                subject_id TEXT,
+                subject_name TEXT,
+                teacher_id TEXT,
+                teacher_name TEXT,
+                school_id UUID,
+                branch_id UUID,
+                created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+              )
+            `);
+            await sql.query(`ALTER TABLE class_schedules ADD COLUMN IF NOT EXISTS academic_track TEXT DEFAULT 'sudanese'`);
+            await sql.query(`ALTER TABLE class_schedules ADD COLUMN IF NOT EXISTS school_id UUID`);
+            await sql.query(`ALTER TABLE class_schedules ADD COLUMN IF NOT EXISTS branch_id UUID`);
+            globalThis.__classSchedulesMigrated = true;
+          } catch (e) {
+            console.error('[class_schedules migration]', e.message);
+          }
+        }
+
         // Lazy migration for room_messages: ensures columns exist even if the
         // server started before the schema update (avoids "column does not exist").
         if (table === 'room_messages' && !globalThis.__roomMessagesMigrated) {

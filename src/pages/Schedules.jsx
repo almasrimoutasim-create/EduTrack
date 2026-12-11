@@ -179,7 +179,8 @@ export default function Schedules() {
       toast.success(isRTL ? "تمت إضافة الحصة للجدول بنجاح" : "Class scheduled successfully");
     },
     onError: (err) => {
-      toast.error(isRTL ? "فشل إضافة الحصة" : "Failed to schedule class");
+      const detail = err?.message ? `: ${err.message}` : "";
+      toast.error((isRTL ? "فشل إضافة الحصة" : "Failed to schedule class") + detail);
     }
   });
 
@@ -253,7 +254,7 @@ export default function Schedules() {
       (!editingSchedule || s.id !== editingSchedule.id) &&
       (s.academic_track || "sudanese") === academicTrack &&
       s.grade === grade && 
-      s.section === section && 
+      normalizeSection(s.section) === section &&
       s.day_of_week === dayOfWeek && 
       ((startTime >= s.start_time && startTime < s.end_time) || 
        (endTime > s.start_time && endTime <= s.end_time) || 
