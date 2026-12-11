@@ -204,6 +204,7 @@ function requireFeature(featureKey) {
 
 let sql = null;
 let studyMaterialsSchemaReady = Promise.resolve(true);
+let teacherSchemaReady = Promise.resolve(true);
 let studentUsernameSchemaReady = Promise.resolve(true);
 const FALLBACK_DATABASE_URL = 'postgresql://neondb_owner:npg_2LDEMd9aHCBG@ep-proud-fire-b4b756gw-pooler.c-6.us-east-2.aws.neon.tech/neondb?channel_binding=require&sslmode=require';
 if (process.env.DATABASE_URL || true) {
@@ -1223,7 +1224,7 @@ const EFFECTIVE_DATABASE_URL = (ENV_DATABASE_URL && !ENV_DATABASE_URL.includes(B
   });
 
   // ── Independent Teacher Portal: جدول المعلمين المستقلين ──
-  sql`
+  teacherSchemaReady = sql`
     CREATE TABLE IF NOT EXISTS teachers (
       id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
       full_name TEXT NOT NULL,
@@ -1238,8 +1239,14 @@ const EFFECTIVE_DATABASE_URL = (ENV_DATABASE_URL && !ENV_DATABASE_URL.includes(B
       school_id UUID,
       created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
     )
-  `.then(() => console.log('[neon] teachers table verified'))
-    .catch(err => console.error('[neon] teachers:', err.message));
+  `.then(async () => {
+    await ensureTeacherFormColumns();
+    console.log('[neon] teachers table verified');
+    return true;
+  }).catch(err => {
+    console.error('[neon] teachers:', err.message);
+    return false;
+  });
 
   sql`
     CREATE TABLE IF NOT EXISTS subjects (
@@ -1982,6 +1989,27 @@ const ALLOWED_TABLES = new Set(Object.values(ENTITY_TABLE_MAP));
 
 function getTableName(entity) {
   return ENTITY_TABLE_MAP[entity] || null;
+}
+
+async function ensureTeacherFormColumns() {
+  await sql`
+    ALTER TABLE teachers
+    ADD COLUMN IF NOT EXISTS full_name TEXT,
+    ADD COLUMN IF NOT EXISTS email TEXT,
+    ADD COLUMN IF NOT EXISTS employee_id TEXT,
+    ADD COLUMN IF NOT EXISTS phone TEXT,
+    ADD COLUMN IF NOT EXISTS subject TEXT,
+    ADD COLUMN IF NOT EXISTS subjects TEXT,
+    ADD COLUMN IF NOT EXISTS photo_url TEXT,
+    ADD COLUMN IF NOT EXISTS bio TEXT,
+    ADD COLUMN IF NOT EXISTS salary NUMERIC DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS status TEXT DEFAULT 'active',
+    ADD COLUMN IF NOT EXISTS portal_password TEXT,
+    ADD COLUMN IF NOT EXISTS cv_document_url TEXT,
+    ADD COLUMN IF NOT EXISTS certificates_urls TEXT,
+    ADD COLUMN IF NOT EXISTS school_id UUID,
+    ADD COLUMN IF NOT EXISTS branch_id UUID
+  `;
 }
 
 async function parseBody(req) {
@@ -5597,6 +5625,24 @@ const rows = await dbQuery(
             res.statusCode = 503;
             res.setHeader('Content-Type', 'application/json');
             return res.end(JSON.stringify({ error: 'Study materials database is unavailable' }));
+          }
+        }
+        if (table === 'teachers') {
+          let teachersReady = await teacherSchemaReady;
+          if (!teachersReady) {
+            try {
+              await ensureTeacherFormColumns();
+              teacherSchemaReady = Promise.resolve(true);
+              teachersReady = true;
+            } catch (retryError) {
+              console.error('[neon] retry teachers schema:', retryError.message);
+              teachersReady = false;
+            }
+          }
+          if (!teachersReady) {
+            res.statusCode = 503;
+            res.setHeader('Content-Type', 'application/json');
+            return res.end(JSON.stringify({ error: 'Teacher database is unavailable' }));
           }
         }
         if (table === 'students' && !(await studentUsernameSchemaReady)) {
