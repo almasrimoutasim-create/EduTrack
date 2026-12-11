@@ -7,6 +7,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { entities } from "@/api/dbClient";
 import { useQueryClient, useQuery } from "@tanstack/react-query";
 import { FileText, Upload, Eye, Trash2, Award, Loader2, RefreshCw } from "lucide-react";
+import { toast } from "sonner";
 
 function parseCertificates(raw) {
   if (!raw) return [];
@@ -151,7 +152,15 @@ export default function TeacherFormDialog({ open, onClose, teacher }) {
   };
 
   const handleSave = async () => {
-    if (!form.full_name || !form.employee_id) return;
+    if (!form.full_name?.trim()) {
+      toast.error("يرجى إدخال الاسم الكامل للمعلم");
+      return;
+    }
+    if (!form.employee_id?.trim()) {
+      toast.error("يرجى إدخال الرقم الوظيفي للمعلم");
+      return;
+    }
+
     setSaving(true);
     try {
       const certs = parseCertificates(form.certificates_urls);
@@ -172,8 +181,10 @@ export default function TeacherFormDialog({ open, onClose, teacher }) {
       onClose();
     } catch (err) {
       console.error("Failed to save teacher:", err);
+      toast.error(err?.message || "تعذر حفظ بيانات المعلم");
+    } finally {
+      setSaving(false);
     }
-    setSaving(false);
   };
 
   // Filter only active subjects for selection (يجب أن تعرض فقط المواد التي أضافها مدير النظام)
@@ -401,7 +412,7 @@ export default function TeacherFormDialog({ open, onClose, teacher }) {
               </Select>
             </div>
           </div>
-          <button onClick={handleSave} disabled={saving || !form.full_name || !form.employee_id} className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl text-sm font-semibold transition-all bg-primary text-white hover:bg-primary/90 cursor-pointer shadow-lg shadow-primary/20 disabled:opacity-50 disabled:cursor-not-allowed w-full h-11">
+          <button type="button" onClick={handleSave} disabled={saving} className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl text-sm font-semibold transition-all bg-primary text-white hover:bg-primary/90 cursor-pointer shadow-lg shadow-primary/20 disabled:opacity-50 disabled:cursor-not-allowed w-full h-11">
             {saving ? "جاري الحفظ..." : isEdit ? "تحديث المعلم / Update Teacher" : "إضافة معلم / Add Teacher"}
           </button>
         </div>
