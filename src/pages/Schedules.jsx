@@ -34,6 +34,12 @@ const LEGACY_SECTION_MAP = {
   "حمزة": "E"
 };
 const normalizeSection = (section) => LEGACY_SECTION_MAP[section] || (SECTION_OPTIONS.includes(section) ? section : "A");
+const CURRICULA_TRACKS = [
+  { value: "sudanese", labelAr: "المنهج السوداني", labelEn: "Sudanese Curriculum" },
+  { value: "british", labelAr: "المنهج البريطاني", labelEn: "British Curriculum" },
+  { value: "kindergarten_1", labelAr: "الروضة المستوى الأول", labelEn: "Kindergarten Level 1" },
+  { value: "kindergarten_2", labelAr: "الروضة المستوى الثاني", labelEn: "Kindergarten Level 2" }
+];
 
 const getSubjectColors = (subjectName = "") => {
   const name = subjectName.toLowerCase();
@@ -147,6 +153,7 @@ export default function Schedules() {
   const [room, setRoom] = useState("");
   const [section, setSection] = useState("A");
   const [academicTrack, setAcademicTrack] = useState("sudanese");
+  const [selectedAcademicTrack, setSelectedAcademicTrack] = useState("sudanese");
 
   // Fetch subjects
   const { data: subjects = [] } = useQuery({
@@ -217,13 +224,17 @@ export default function Schedules() {
 
   const resetForm = () => {
     setDayOfWeek("Sunday");
-    setGrade(selectedGrade);
+    setGrade(selectedAcademicTrack === "kindergarten_1"
+      ? "المستوى الأول"
+      : selectedAcademicTrack === "kindergarten_2"
+        ? "المستوى الثاني"
+        : selectedGrade);
     setSubjectId("");
     setStartTime("08:00");
     setEndTime("09:00");
     setRoom("");
     setSection("A");
-    setAcademicTrack("sudanese");
+    setAcademicTrack(selectedAcademicTrack);
   };
 
   const handleStartEdit = (cls) => {
@@ -292,7 +303,10 @@ export default function Schedules() {
     }
   };
 
-  const filteredSchedules = schedules.filter(s => s.grade === selectedGrade);
+  const filteredSchedules = schedules.filter(s =>
+    s.grade === selectedGrade &&
+    (s.academic_track || "sudanese") === selectedAcademicTrack
+  );
 
   // Group schedules by day
   const schedulesByDay = DAYS_EN.reduce((acc, day, index) => {
@@ -314,10 +328,49 @@ export default function Schedules() {
         </button>
       </PageHeader>
 
+      {/* Academic Track Selector */}
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-2 p-1.5 rounded-2xl bg-white border border-stone-200 shadow-sm">
+        {CURRICULA_TRACKS.map(track => {
+          const isActive = selectedAcademicTrack === track.value;
+          const count = schedules.filter(s =>
+            s.grade === selectedGrade &&
+            (s.academic_track || "sudanese") === track.value
+          ).length;
+          return (
+            <button
+              key={track.value}
+              type="button"
+              aria-pressed={isActive}
+              onClick={() => {
+                setSelectedAcademicTrack(track.value);
+                setAcademicTrack(track.value);
+                if (track.value === "kindergarten_1") setSelectedGrade("المستوى الأول");
+                else if (track.value === "kindergarten_2") setSelectedGrade("المستوى الثاني");
+                else if (!["1","2","3","4","5","6","7","8","9","10","11","12"].includes(selectedGrade)) setSelectedGrade("1");
+              }}
+              className={`h-11 px-3 sm:px-4 rounded-xl text-xs sm:text-sm font-black flex items-center gap-2 transition-all cursor-pointer border-0 min-w-0 ${
+                isActive
+                  ? "bg-stone-900 text-white shadow-md shadow-stone-300"
+                  : "bg-transparent text-stone-600 hover:text-stone-900 hover:bg-stone-100"
+              }`}
+            >
+              <span className="truncate">{isRTL ? track.labelAr : track.labelEn}</span>
+              <span className={`ms-auto shrink-0 text-[10px] px-1.5 py-0.5 rounded-full font-black ${
+                isActive ? "bg-white/20 text-white" : "bg-stone-200 text-stone-600"
+              }`}>
+                {count}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
       {/* Grade Selector */}
       <div className="flex items-center gap-3 overflow-x-auto pb-2">
         <span className="text-sm font-bold text-stone-500 whitespace-nowrap">{isRTL ? "تصفية حسب الصف:" : "Filter Grade:"}</span>
-        {["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12"].map(grade => (
+        {(selectedAcademicTrack === "kindergarten_1" || selectedAcademicTrack === "kindergarten_2"
+          ? ["المستوى الأول", "المستوى الثاني"]
+          : ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12"]).map(grade => (
           <button
             key={grade}
             onClick={() => setSelectedGrade(grade)}
@@ -482,9 +535,15 @@ export default function Schedules() {
                 onChange={(e) => setGrade(e.target.value)}
                 className="w-full h-11 rounded-xl border border-stone-200 bg-white text-xs font-bold px-3 text-stone-700 outline-none cursor-pointer"
               >
-                {["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12"].map(g => (
-                  <option key={g} value={g}>{isRTL ? `الصف ${g}` : `Grade ${g}`}</option>
-                ))}
+                {(academicTrack === "kindergarten_1" || academicTrack === "kindergarten_2"
+                  ? ["المستوى الأول", "المستوى الثاني"]
+                  : ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12"]).map(g => (
+                    <option key={g} value={g}>
+                      {(g === "المستوى الأول" || g === "المستوى الثاني")
+                        ? g
+                        : (isRTL ? `الصف ${g}` : `Grade ${g}`)}
+                    </option>
+                  ))}
               </select>
             </div>
 
