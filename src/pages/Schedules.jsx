@@ -409,9 +409,13 @@ export default function Schedules() {
                                 {isRTL ? `${cls.grade} - ${cls.section || 'أبو بكر'}` : `Gr ${cls.grade} - ${cls.section || 'Abu Bakr'}`}
                               </Badge>
                               <Badge className="bg-sky-100/80 text-sky-800 border-none font-bold text-[10px] px-1.5 py-0.5 rounded-md">
-                                {(cls.academic_track || "sudanese") === "british"
-                                  ? (isRTL ? "بريطاني" : "British")
-                                  : (isRTL ? "سوداني" : "Sudanese")}
+                                {(cls.academic_track || "sudanese") === "kindergarten_1"
+                                  ? (isRTL ? "روضة - مستوى أول" : "KG - Level 1")
+                                  : (cls.academic_track || "sudanese") === "kindergarten_2"
+                                    ? (isRTL ? "روضة - مستوى ثاني" : "KG - Level 2")
+                                    : (cls.academic_track || "sudanese") === "british"
+                                      ? (isRTL ? "بريطاني" : "British")
+                                      : (isRTL ? "سوداني" : "Sudanese")}
                               </Badge>
                             </div>
                             {cls.room && (
@@ -484,6 +488,8 @@ export default function Schedules() {
               >
                 <option value="sudanese">{isRTL ? "المنهج السوداني (Sudanese Curriculum)" : "Sudanese Curriculum — المنهج السوداني"}</option>
                 <option value="british">{isRTL ? "المنهج البريطاني (British Curriculum)" : "British Curriculum — المنهج البريطاني"}</option>
+                <option value="kindergarten_1">{isRTL ? "الروضة المستوى الأول (Kindergarten Level 1)" : "Kindergarten Level 1 — الروضة المستوى الأول"}</option>
+                <option value="kindergarten_2">{isRTL ? "الروضة المستوى الثاني (Kindergarten Level 2)" : "Kindergarten Level 2 — الروضة المستوى الثاني"}</option>
               </select>
             </div>
 
