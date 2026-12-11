@@ -25,6 +25,15 @@ const DAYS_EN = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday
 const DAYS_AR = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
 // School week: Sunday–Thursday plus Saturday (Friday excluded).
 const SCHOOL_DAY_INDEXES = [0, 1, 2, 3, 4, 6];
+const SECTION_OPTIONS = ["A", "B", "C", "D", "E"];
+const LEGACY_SECTION_MAP = {
+  "أبو بكر": "A",
+  "عمر": "B",
+  "عثمان": "C",
+  "علي": "D",
+  "حمزة": "E"
+};
+const normalizeSection = (section) => LEGACY_SECTION_MAP[section] || (SECTION_OPTIONS.includes(section) ? section : "A");
 
 const getSubjectColors = (subjectName = "") => {
   const name = subjectName.toLowerCase();
@@ -136,7 +145,7 @@ export default function Schedules() {
   const [startTime, setStartTime] = useState("08:00");
   const [endTime, setEndTime] = useState("09:00");
   const [room, setRoom] = useState("");
-  const [section, setSection] = useState("أبو بكر");
+  const [section, setSection] = useState("A");
   const [academicTrack, setAcademicTrack] = useState("sudanese");
 
   // Fetch subjects
@@ -212,14 +221,14 @@ export default function Schedules() {
     setStartTime("08:00");
     setEndTime("09:00");
     setRoom("");
-    setSection("أبو بكر");
+    setSection("A");
     setAcademicTrack("sudanese");
   };
 
   const handleStartEdit = (cls) => {
     setEditingSchedule(cls);
     setGrade(cls.grade || "1");
-    setSection(cls.section || "أبو بكر");
+    setSection(normalizeSection(cls.section));
     setAcademicTrack(cls.academic_track || "sudanese");
     setDayOfWeek(cls.day_of_week || "Sunday");
     setStartTime(cls.start_time || "08:00");
@@ -406,7 +415,7 @@ export default function Schedules() {
                           <div className={`flex justify-between items-center pt-2 border-t border-stone-200/50 flex-wrap gap-1 mt-1.5`}>
                             <div className="flex items-center gap-1 flex-wrap">
                               <Badge className={`${colors.badge} border-none font-bold text-[10px] px-1.5 py-0.5 rounded-md`}>
-                                {isRTL ? `${cls.grade} - ${cls.section || 'أبو بكر'}` : `Gr ${cls.grade} - ${cls.section || 'Abu Bakr'}`}
+                                {isRTL ? `${cls.grade} - ${normalizeSection(cls.section)}` : `Gr ${cls.grade} - ${normalizeSection(cls.section)}`}
                               </Badge>
                               <Badge className="bg-sky-100/80 text-sky-800 border-none font-bold text-[10px] px-1.5 py-0.5 rounded-md">
                                 {(cls.academic_track || "sudanese") === "kindergarten_1"
@@ -517,11 +526,9 @@ export default function Schedules() {
                   onChange={(e) => setSection(e.target.value)}
                   className="w-full h-11 rounded-xl border border-stone-200 bg-white text-xs font-bold px-3 text-stone-700 outline-none cursor-pointer"
                 >
-                  <option value="أبو بكر">{isRTL ? "أبو بكر" : "Abu Bakr"}</option>
-                  <option value="عمر">{isRTL ? "عمر" : "Omar"}</option>
-                  <option value="عثمان">{isRTL ? "عثمان" : "Othman"}</option>
-                  <option value="علي">{isRTL ? "علي" : "Ali"}</option>
-                  <option value="حمزة">{isRTL ? "حمزة" : "Hamza"}</option>
+                  {SECTION_OPTIONS.map(sectionOption => (
+                    <option key={sectionOption} value={sectionOption}>{sectionOption}</option>
+                  ))}
                 </select>
               </div>
               <div className="space-y-1.5">
