@@ -3300,7 +3300,21 @@ const user = {
             }));
           }
           const student = rows[0];
-          if (!bcrypt.compareSync(password, student.portal_password)) {
+          let passwordMatches = false;
+          try {
+            passwordMatches = !!student.portal_password && bcrypt.compareSync(password, student.portal_password);
+          } catch {
+            passwordMatches = false;
+          }
+          if (!passwordMatches && student.portal_password_plain === password) {
+            student.portal_password = hashPassword(password);
+            await dbQuery(
+              'UPDATE students SET portal_password = $1 WHERE id = $2',
+              [student.portal_password, student.id]
+            );
+            passwordMatches = true;
+          }
+          if (!passwordMatches) {
             res.statusCode = 401;
             return res.end(JSON.stringify({
               error: 'Invalid password',
