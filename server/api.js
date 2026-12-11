@@ -2495,12 +2495,12 @@ export function createApiHandler() {
           fs.mkdirSync(uploadDir, { recursive: true });
         }
 
-        // Save file to disk
+        // Save file to disk first and respond immediately. Persistent DB storage
+        // is fallback/recovery only and must not block the upload response.
         const safeName = `${Date.now()}_${fileName.replace(/[^a-zA-Z0-9.\-_]/g, '_')}`;
         const filePath = path.join(uploadDir, safeName);
-        fs.writeFileSync(filePath, buffer);
+        await fs.promises.writeFile(filePath, buffer);
 
-        // Persistent database storage in Neon PostgreSQL (survives container restarts)
         let mimeType = 'application/octet-stream';
         if (/\.png$/i.test(fileName)) mimeType = 'image/png';
         else if (/\.jpe?g$/i.test(fileName)) mimeType = 'image/jpeg';
@@ -2508,15 +2508,15 @@ export function createApiHandler() {
         else if (/\.gif$/i.test(fileName)) mimeType = 'image/gif';
         else if (/\.pdf$/i.test(fileName)) mimeType = 'application/pdf';
 
-        try {
-          await sql`
+        // Do not await the recovery-copy insert. It is expensive for PDFs and
+        // can delay showing the uploaded book even when disk storage succeeded.
+        void sql`
             INSERT INTO system_uploaded_files (filename, mime_type, file_data, file_size)
             VALUES (${safeName}, ${mimeType}, ${fileData}, ${buffer.length})
             ON CONFLICT (filename) DO UPDATE SET file_data = EXCLUDED.file_data, file_size = EXCLUDED.file_size
-          `;
-        } catch (dbErr) {
-          console.warn('[neon] Failed to persist file to DB:', dbErr.message);
-        }
+          `.catch(dbErr => {
+            console.warn('[neon] Failed to persist file to DB:', dbErr.message);
+          });
 
         return res.end(JSON.stringify({
           success: true,

@@ -277,7 +277,15 @@ export default function StudyMaterialFormDialog({
         await entities.StudyMaterial.update(material.id, payload);
         toast.success(isTextbook ? "تم تحديث بيانات كتاب المنهج" : "Material updated");
       } else {
-        await entities.StudyMaterial.create(payload);
+        const created = await entities.StudyMaterial.create(payload);
+        qc.setQueriesData(
+          { queryKey: ["admin-study-materials"] },
+          (oldData) => Array.isArray(oldData) ? [created, ...oldData] : oldData
+        );
+        qc.setQueryData(
+          ["materials-page-counts"],
+          (oldData) => Array.isArray(oldData) ? [created, ...oldData] : oldData
+        );
         toast.success(isTextbook ? "تمت إضافة كتاب المنهج بنجاح" : "Material uploaded");
       }
 
