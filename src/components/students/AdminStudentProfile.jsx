@@ -19,6 +19,7 @@ import {
   CheckCircle, 
   Copy, 
   Link2,
+  User,
   Eye, 
   EyeOff,
   Bus,
@@ -627,7 +628,7 @@ export default function AdminStudentProfile({ student: initialStudent, onClose, 
   // يقبل slug أو domain_subdomain أو id على حد سواء.
   const studentPortalLink = buildPortalDeepLink({
     role: "student",
-    identifier: student?.user_email || student?.student_id || "",
+    identifier: student?.username || student?.user_email || student?.student_id || "",
     school: student?.school_id || user?.school_id || null,
   });
 
@@ -927,11 +928,13 @@ export default function AdminStudentProfile({ student: initialStudent, onClose, 
                   
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5 text-stone-600 font-semibold truncate">
-                      <Mail size={13} className="text-stone-400 shrink-0" />
-                      <span className="truncate num-en">{student.user_email || `${student.student_id}@school.edu`}</span>
+                      <User size={13} className="text-stone-400 shrink-0" />
+                      <span className="truncate num-en">{student.username || student.user_email || student.student_id || "-"}</span>
                     </div>
                     <button 
-                      onClick={() => handleCopy(student.user_email || `${student.student_id}@school.edu`, "stuEmail")}
+                      onClick={() => handleCopy(student.username || student.user_email || student.student_id || "", "stuEmail")}
+                      disabled={!student.username && !student.user_email && !student.student_id}
+                      aria-label={isRTL ? "نسخ اسم مستخدم الطالب" : "Copy student username"}
                       className="text-stone-400 hover:text-stone-850 p-1 rounded hover:bg-stone-200/50 transition-colors shrink-0 cursor-pointer"
                     >
                       {copiedField === "stuEmail" ? <CheckCircle size={13} className="text-emerald-500" /> : <Copy size={13} />}

@@ -3299,28 +3299,36 @@ const user = {
               error_ar: 'لم يتم العثور على حساب الطالب أو أن الحساب غير نشط حالياً. تأكد من استخدام البريد أو الرقم الأكاديمي الصحيح.'
             }));
           }
-          const student = rows[0];
-          let passwordMatches = false;
-          try {
-            passwordMatches = !!student.portal_password && bcrypt.compareSync(password, student.portal_password);
-          } catch {
-            passwordMatches = false;
+          let student = null;
+          for (const candidate of rows) {
+            let passwordMatches = false;
+            try {
+              passwordMatches = !!candidate.portal_password && bcrypt.compareSync(password, candidate.portal_password);
+            } catch {
+              passwordMatches = false;
+            }
+
+            const legacyPlainPasswordMatches = candidate.portal_password_plain === password
+              || (
+                typeof candidate.portal_password === 'string'
+                && !/^\$2[aby]\$\d{2}\$/.test(candidate.portal_password)
+                && candidate.portal_password === password
+              );
+            if (!passwordMatches && legacyPlainPasswordMatches) {
+              candidate.portal_password = hashPassword(password);
+              await dbQuery(
+                'UPDATE students SET portal_password = $1, portal_password_plain = $2 WHERE id = $3',
+                [candidate.portal_password, password, candidate.id]
+              );
+              passwordMatches = true;
+            }
+
+            if (passwordMatches) {
+              student = candidate;
+              break;
+            }
           }
-          const legacyPlainPasswordMatches = student.portal_password_plain === password
-            || (
-              typeof student.portal_password === 'string'
-              && !/^\$2[aby]\$\d{2}\$/.test(student.portal_password)
-              && student.portal_password === password
-            );
-          if (!passwordMatches && legacyPlainPasswordMatches) {
-            student.portal_password = hashPassword(password);
-            await dbQuery(
-              'UPDATE students SET portal_password = $1, portal_password_plain = $2 WHERE id = $3',
-              [student.portal_password, password, student.id]
-            );
-            passwordMatches = true;
-          }
-          if (!passwordMatches) {
+          if (!student) {
             res.statusCode = 401;
             return res.end(JSON.stringify({
               error: 'Invalid password',
