@@ -205,34 +205,7 @@ function requireFeature(featureKey) {
 let sql = null;
 let studyMaterialsSchemaReady = Promise.resolve(true);
 let teacherSchemaReady = Promise.resolve(true);
-let studentUsernameSchemaReady = Promise.resolve(false);
-
-async function ensureStudentUsernameSchema() {
-  if (!sql) throw new Error('DATABASE_URL is not configured');
-  await sql`
-    CREATE TABLE IF NOT EXISTS students (
-      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-      full_name TEXT NOT NULL,
-      user_email TEXT,
-      username TEXT,
-      student_id TEXT,
-      phone TEXT,
-      grade TEXT,
-      parent_name TEXT,
-      parent_phone TEXT,
-      parent_email TEXT,
-      school_name TEXT,
-      city TEXT,
-      status TEXT DEFAULT 'active',
-      portal_password TEXT,
-      school_id UUID,
-      created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
-    )
-  `;
-  await sql`ALTER TABLE students ADD COLUMN IF NOT EXISTS username TEXT`;
-  console.log('[neon] students table verified');
-  return true;
-}
+let studentUsernameSchemaReady = Promise.resolve(true);
 
 const ENV_DATABASE_URL = (process.env.DATABASE_URL || "").trim();
 if (!ENV_DATABASE_URL) console.error('[neon] CRITICAL: DATABASE_URL is not configured. Set it in Render environment variables.');
@@ -1322,7 +1295,30 @@ if (ENV_DATABASE_URL) {
   sql`ALTER TABLE teachers ADD COLUMN IF NOT EXISTS independent_teacher_id TEXT;`.catch(() => {});
 
   // ── Independent Student Portal: جدول الطلاب المستقلين ──
-  studentUsernameSchemaReady = ensureStudentUsernameSchema().catch(err => {
+  studentUsernameSchemaReady = sql`
+    CREATE TABLE IF NOT EXISTS students (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      full_name TEXT NOT NULL,
+      user_email TEXT,
+      username TEXT,
+      student_id TEXT,
+      phone TEXT,
+      grade TEXT,
+      parent_name TEXT,
+      parent_phone TEXT,
+      parent_email TEXT,
+      school_name TEXT,
+      city TEXT,
+      status TEXT DEFAULT 'active',
+      portal_password TEXT,
+      school_id UUID,
+      created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+    )
+  `.then(async () => {
+    await sql`ALTER TABLE students ADD COLUMN IF NOT EXISTS username TEXT`;
+    console.log('[neon] students table verified');
+    return true;
+  }).catch(err => {
     console.error('[neon] students table:', err.message);
     return false;
   });
@@ -5691,20 +5687,10 @@ const rows = await dbQuery(
             return res.end(JSON.stringify({ error: 'Teacher database is unavailable' }));
           }
         }
-        if (table === 'students') {
-          let studentsReady = await studentUsernameSchemaReady;
-          if (!studentsReady) {
-            studentUsernameSchemaReady = ensureStudentUsernameSchema().catch(retryError => {
-              console.error('[neon] retry students schema:', retryError.message);
-              return false;
-            });
-            studentsReady = await studentUsernameSchemaReady;
-          }
-          if (!studentsReady) {
-            res.statusCode = 503;
-            res.setHeader('Content-Type', 'application/json');
-            return res.end(JSON.stringify({ error: 'Student database is unavailable' }));
-          }
+        if (table === 'students' && !(await studentUsernameSchemaReady)) {
+          res.statusCode = 503;
+          res.setHeader('Content-Type', 'application/json');
+          return res.end(JSON.stringify({ error: 'Student database is unavailable' }));
         }
 
         // Multi-tenant helpers
