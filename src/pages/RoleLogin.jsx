@@ -182,6 +182,11 @@ export default function RoleLogin() {
     const resolvedRole = selectedRole.id;
 
     try {
+      // School context: the brand loaded for this gateway link, or the last
+      // school this browser authenticated against. The server also resolves the
+      // admin's own school when neither is present.
+      const schoolContextId = schoolBrand?.id || localStorage.getItem("portal_school_id") || null;
+
       // Security: when selecting admin, verify the account isn't a school-member / gateway account
       if (resolvedRole === "admin") {
         try {
@@ -190,7 +195,7 @@ export default function RoleLogin() {
           const chk = await fetch(checkUrl, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ identifier: identifier.trim(), schoolId: schoolBrand?.id || null })
+            body: JSON.stringify({ identifier: identifier.trim(), schoolId: schoolContextId })
           }).then(r => r.json()).catch(() => null);
           if (chk && chk.type !== 'admin' && chk.type !== 'none') {
             const typeLabels = {
@@ -211,7 +216,7 @@ export default function RoleLogin() {
         }
       }
 
-      await login(resolvedRole, identifier.trim(), password, schoolBrand?.id || null);
+      await login(resolvedRole, identifier.trim(), password, schoolContextId);
       window.location.href = selectedRole.path || "/";
     } catch (err) {
       console.error("Login failed:", err);

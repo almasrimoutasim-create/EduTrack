@@ -3129,23 +3129,31 @@ const user = {
             }));
           }
 
-          let rows;
+          // ── Resolve the admin row ──
+          // The admin may arrive from the generic /login screen with no school
+          // context (no ?school= link, no cached brand). Those accounts still
+          // belong to a school, so looking only at school_id IS NULL wrongly
+          // answered "account not found". We now search by identifier alone and
+          // fall back gracefully; the session is still bound to the row's own
+          // school_id, so no cross-school access is granted.
+          const idMatch = `(LOWER(email) = LOWER($1)
+                   OR LOWER(username) = LOWER($1)
+                   OR LOWER(portal_username) = LOWER($1))`;
+          let rows = [];
           if (schoolId) {
             rows = await dbQuery(
-              `SELECT * FROM system_admins
-               WHERE (LOWER(email) = LOWER($1)
-                   OR LOWER(username) = LOWER($1)
-                   OR LOWER(portal_username) = LOWER($1))
-                 AND school_id = $2`,
+              `SELECT * FROM system_admins WHERE ${idMatch} AND school_id = $2`,
               [identifier, schoolId]
             );
-          } else {
+          }
+          if (rows.length === 0) {
+            // Global admins (school_id IS NULL) first, then any school admin
+            // with this identifier (covers a missing or stale cached school).
             rows = await dbQuery(
               `SELECT * FROM system_admins
-               WHERE (LOWER(email) = LOWER($1)
-                   OR LOWER(username) = LOWER($1)
-                   OR LOWER(portal_username) = LOWER($1))
-                 AND school_id IS NULL`,
+               WHERE ${idMatch}
+               ORDER BY (school_id IS NULL) DESC, id
+               LIMIT 5`,
               [identifier]
             );
           }
@@ -3153,12 +3161,25 @@ const user = {
             res.statusCode = 401;
             return res.end(JSON.stringify({
               error: 'Admin account not found',
-              error_ar: 'لم يتم العثور على حسابك كمدير نظام. تأكد من أنك تستخدم البريد الصحيح.'
+              error_ar: schoolId
+                ? 'لم يتم العثور على حسابك كمدير نظام في هذه المدرسة. تأكد من البريد أو استخدم رابط مدرستك.'
+                : 'لم يتم العثور على حسابك كمدير نظام. تأكد من أنك تستخدم البريد الصحيح، أو افتح رابط مدرستك.'
             }));
           }
-          const adminRow = rows[0];
-          const adminPassword = adminRow.password || adminRow.portal_password;
-          if (!adminPassword || !bcrypt.compareSync(password, adminPassword)) {
+          // The same login can exist in more than one school — accept the row
+          // whose password verifies instead of guessing row[0].
+          const passwordMatchesAdmin = (admin) => {
+            for (const hash of [admin.password, admin.portal_password]) {
+              if (!hash) continue;
+              try {
+                if (bcrypt.compareSync(password, hash)) return true;
+              } catch { /* not a bcrypt hash — fall through to plaintext */ }
+              if (!String(hash).startsWith('$2') && String(hash) === String(password)) return true;
+            }
+            return false;
+          };
+          const adminRow = rows.find(passwordMatchesAdmin);
+          if (!adminRow) {
             res.statusCode = 401;
             return res.end(JSON.stringify({
               error: 'Invalid admin credentials',
@@ -3166,9 +3187,13 @@ const user = {
             }));
           }
           // ── Security: bind session to school_id ──
+          // No hard mismatch check here: the credentials were verified against
+          // this exact row and the token below is bound to adminRow.school_id.
+          // A stale cached school on the browser must not lock a real admin out.
           if (schoolId && adminRow.school_id && String(adminRow.school_id) !== String(schoolId)) {
-            res.statusCode = 403;
-            return res.end(JSON.stringify({ error: 'Access denied: school mismatch.' }));
+            console.warn('[auth/login] admin school context mismatch — using account school', {
+              requested: schoolId, actual: adminRow.school_id, admin: adminRow.email
+            });
           }
           const user = {
               id: adminRow.id,
