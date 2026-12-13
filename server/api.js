@@ -2953,7 +2953,7 @@ export function createApiHandler() {
         if (sid) {
           admRows = await dbQuery("SELECT id, email, role FROM system_admins WHERE school_id = $1 AND role = 'admin' AND (LOWER(email) = LOWER($2) OR LOWER(username) = LOWER($2) OR LOWER(portal_username) = LOWER($2) OR LOWER(full_name) = LOWER($2)) LIMIT 1", [sid, id]);
         } else {
-          admRows = await dbQuery("SELECT id, email, role FROM system_admins WHERE role = 'admin' AND (LOWER(email) = LOWER($2) OR LOWER(username) = LOWER($2) OR LOWER(portal_username) = LOWER($2) OR LOWER(full_name) = LOWER($2)) LIMIT 1", [id]);
+          admRows = await dbQuery("SELECT id, email, role FROM system_admins WHERE role = 'admin' AND (LOWER(email) = LOWER($1) OR LOWER(username) = LOWER($1) OR LOWER(portal_username) = LOWER($1) OR LOWER(full_name) = LOWER($1)) LIMIT 1", [id]);
         }
         if (admRows.length > 0) return res.end(JSON.stringify({ type: 'admin', account_type: 'admin', email: admRows[0].email, role: admRows[0].role }));
 

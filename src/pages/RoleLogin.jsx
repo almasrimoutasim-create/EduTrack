@@ -197,7 +197,7 @@ export default function RoleLogin() {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ identifier: identifier.trim(), schoolId: schoolContextId })
           }).then(r => r.json()).catch(() => null);
-          if (chk && chk.type !== 'admin' && chk.type !== 'none') {
+          if (chk && chk.type && chk.type !== 'admin' && chk.type !== 'none') {
             const typeLabels = {
               gateway: isRTL ? "حساب أعضاء المدرسة" : "School member account",
               teacher: isRTL ? "حساب معلم" : "Teacher account",
