@@ -32,4 +32,8 @@ dist-ssr
 
 .vercel
 .env*.local
-dist/
+
+# Build output is committed so Render can serve it without running `vite build`
+# (the free instance does not have enough RAM). Runtime uploads are never
+# committed and are served from public/uploads instead.
+/dist/uploads/

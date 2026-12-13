@@ -1,0 +1,1 @@
+function s(r){if(!r)return"";const t=String(r).trim();return t.startsWith("http://")||t.startsWith("https://")||t.startsWith("data:")||t.startsWith("blob:")?t:t.startsWith("/uploads/")?`${"https://edutrack-ey49.onrender.com".replace(/\/$/,"")}${t}`:t}export{s as r};

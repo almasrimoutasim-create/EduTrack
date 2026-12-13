@@ -126,7 +126,11 @@ app.get('/api/ice-config', (_req, res) => {
 
 // Health check (useful for Render)
 app.get('/health', (_req, res) => {
-  res.json({ status: 'ok', time: new Date().toISOString() });
+  res.json({
+    status: 'ok',
+    time: new Date().toISOString(),
+    commit: process.env.RENDER_GIT_COMMIT || process.env.VERCEL_GIT_COMMIT_SHA || null,
+  });
 });
 
 // Register API routes before accepting requests so Render never serves the SPA
